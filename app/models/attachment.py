@@ -9,7 +9,7 @@ class Attachment():
     # root". Only folder() knows it: the DB stores just the file name.
     PATHFILE = None
 
-    # Same size as the filename column of the attachment table (init.sql): a longer name would fail in the DB.
+    # Same size as the filename column of the attachment table.
     MAX_FILENAME_LENGTH = 255
 
     def __init__(self, incident_id: UUID, filename: str, filetype: str, filesize: int, id: UUID = None,
