@@ -13,10 +13,17 @@ def test_the_stored_name_is_only_the_id_without_the_original_name_or_extension()
     assert attachment.stored_name == str(attachment.id)
 
 
-@pytest.mark.parametrize("filename", ["", "a" * 256], ids=["empty", "too_long"])
-def test_a_name_that_does_not_fit_in_the_database_is_rejected(filename):
+@pytest.mark.parametrize("filename", ["", "a" * 256, "x\r\nSet-Cookie: a=b.txt", "x\x00.txt", "x\ty.txt"],
+                         ids=["empty", "too_long", "crlf", "null_byte", "tab"])
+def test_an_invalid_file_name_is_rejected(filename):
     with pytest.raises(ValueError):
         Attachment(uuid.uuid4(), filename, "text/plain", 10)
+
+
+@pytest.mark.parametrize("filename", ["café ñ.txt", "x%0D%0A.txt", "informe final (v2).pdf"],
+                         ids=["accents", "encoded_text", "spaces_and_brackets"])
+def test_a_printable_file_name_is_accepted(filename):
+    assert Attachment(uuid.uuid4(), filename, "text/plain", 10).filename == filename
 
 
 def test_the_full_path_is_built_from_the_folder_and_the_stored_name():

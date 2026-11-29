@@ -25,10 +25,12 @@ class Attachment():
             stored_name (str, optional): Only used when the attachment comes from the database. Defaults to None.
 
         Raises:
-            ValueError: If the file name is empty or does not fit in the database
+            ValueError: If the file name is empty, does not fit in the database or has invisible characters
         """
-        if not filename or len(filename) > self.MAX_FILENAME_LENGTH:
-            raise ValueError("The file name is empty or too long")
+        # isprintable() is False for real control characters (\r, \n, \x00, \t...): they would break
+        # the Content-Disposition header of the download. Encoded text like "%0D" is printable and harmless.
+        if not filename or len(filename) > self.MAX_FILENAME_LENGTH or not filename.isprintable():
+            raise ValueError("The file name is empty, too long or has invalid characters")
         self.id = id or uuid4()
         self.incident_id = incident_id
         self.filename = filename
