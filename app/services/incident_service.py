@@ -31,16 +31,18 @@ class IncidentService:
         self.user_service = user_service
 
     def create_incident(self, user: User, title: str, description: str, severity: int, source_url: str = None,
-                        filename: str = None, filetype: str = None, content: bytes = None):
+                        filename: str = None, content: bytes = None):
         """Any logged-in user can create it; it is registered under their name as the creator.
         If it has a source link, the server visits it to store the page title.
-        If it comes with a file, it is saved together with the ticket (the only moment a file can be attached)."""
+        If it comes with a file, it is checked first and only then saved together with the ticket
+        (the only moment a file can be attached). Its type comes from the check, never from the browser."""
         incident = Incident(user.id, title, description, severity)
         if source_url:
             incident.source_url = source_url
             incident.source_title = fetch_page_title(source_url)
         if filename:
-            if not validate_attachment(filename, content):
+            filetype = validate_attachment(filename, content)
+            if filetype is None:
                 raise ValueError("Unsupported or invalid attachment")
             incident.attachment = Attachment(incident.id, filename, filetype, len(content))
             incident.attachment.save_file(content)

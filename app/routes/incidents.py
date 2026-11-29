@@ -86,7 +86,7 @@ def create_incident():
     file = request.files.get("file")
     if file is not None and file.filename:
         service.create_incident(user, title, description, severity, source_url,
-                                file.filename, file.mimetype, file.read())
+                                file.filename, file.read())
     else:
         service.create_incident(user, title, description, severity, source_url)
     return redirect("/incidents")
