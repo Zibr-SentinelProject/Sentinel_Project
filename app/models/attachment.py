@@ -9,6 +9,9 @@ class Attachment():
     # root". Only folder() knows it: the DB stores just the file name.
     PATHFILE = None
 
+    # Same size as the filename column of the attachment table (init.sql): a longer name would fail in the DB.
+    MAX_FILENAME_LENGTH = 255
+
     def __init__(self, incident_id: UUID, filename: str, filetype: str, filesize: int, id: UUID = None,
                  stored_name: str = None):
         """Creates an attachment.
@@ -20,7 +23,12 @@ class Attachment():
             filesize (int): The size of the file
             id (UUID, optional): Only used when the attachment comes from the database. Defaults to None.
             stored_name (str, optional): Only used when the attachment comes from the database. Defaults to None.
+
+        Raises:
+            ValueError: If the file name is empty or does not fit in the database
         """
+        if not filename or len(filename) > self.MAX_FILENAME_LENGTH:
+            raise ValueError("The file name is empty or too long")
         self.id = id or uuid4()
         self.incident_id = incident_id
         self.filename = filename

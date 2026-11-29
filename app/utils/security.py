@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import bcrypt
 
 # Whitelist of the files that can be uploaded: extension -> (type we store, valid first bytes).
@@ -53,9 +55,11 @@ def verify_password(password:str, hashed:str)->bool:
     hashed_bytes = hashed.encode('utf-8')
     return bcrypt.checkpw(password_bytes, hashed_bytes)
 
-def validate_attachment(filename: str, content: bytes) -> bool:
+def validate_attachment(filename: str, content: bytes) -> str | None:
     """Checks that the extension is allowed and that the real content matches it (magic bytes).
 
+    It returns the MIME type, NOT the extension: "foto.png" -> "image/png", "foto.jpg" -> "image/jpeg",
+    "app.log" -> "text/plain". The extension is only used to find the row of ALLOWED_TYPES.
     The type sent by the browser is never used: it is chosen by the user.
 
     Args:
@@ -63,23 +67,31 @@ def validate_attachment(filename: str, content: bytes) -> bool:
         content (bytes): The content of the file
 
     Returns:
-        bool: True if the extension is in ALLOWED_TYPES and the content starts with one of its signatures
-            (or, for text files, is UTF-8 text without null bytes)
+        str | None: The MIME type to store in the DB (first value of the row in ALLOWED_TYPES),
+            or None if the file is not accepted. None counts as False, so "if not ..." also works.
     """
-    if not filename or not isinstance(content, bytes) or not content:
-        return False
+    # Step 1: the extension must be in the whitelist. "captura" (no extension) or "page.html" stop here.
+    # Path.suffix only looks at the last extension ("a.php.png" -> ".png"), the one the OS uses to open it.
+    extension = Path(filename).suffix.lower().lstrip(".")
+    if extension not in ALLOWED_TYPES or not content:
+        return None
 
-    extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
-    if extension not in ALLOWED_TYPES:
-        return False
+    # The row of the table gives the two things we need, e.g. "png" -> ("image/png", (b"\x89PNG...",)):
+    # filetype = the MIME type we return if the file is valid; signatures = how its content must start.
+    filetype, signatures = ALLOWED_TYPES[extension]
 
-    _, signatures = ALLOWED_TYPES[extension]
+    # Step 2: the content must match the extension. "evil.png" with HTML inside stops here.
     if signatures is None:
         # Plain text has no signature: it must be valid UTF-8 and have no null bytes (binary files do).
         try:
             content.decode("utf-8")
         except UnicodeDecodeError:
-            return False
-        return b"\x00" not in content
+            return None
+        if b"\x00" in content:
+            return None
     # startswith accepts a tuple: True if the content starts with any of the signatures.
-    return content.startswith(signatures)
+    elif not content.startswith(signatures):
+        return None
+
+    # Both steps passed: we return the MIME type of the table (e.g. "image/png"), never the extension.
+    return filetype
