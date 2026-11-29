@@ -29,8 +29,13 @@ def download_attachment(incident_id):
     if attachment is None:
         raise LookupError("This incident has no attachment")
     # send_file resolves relative paths from the app folder, not from where it was launched; hence resolve().
-    return send_file(
-    attachment.path.resolve(),
-    as_attachment=True,
-    download_name=attachment.filename,
-)
+    response = send_file(
+        attachment.path.resolve(),
+        as_attachment=True,  # opening the URL downloads the file instead of showing it
+        download_name=attachment.filename,
+        # Fixed type, not guessed from the user's file name: the browser never renders or runs it.
+        mimetype="application/octet-stream",
+    )
+    # The browser must trust the Content-Type and never guess the type from the content.
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
