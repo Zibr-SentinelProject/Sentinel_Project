@@ -13,6 +13,9 @@ from app.models.user import Admin, Analyst, Employee
 from app.services.authorization import AccessDeniedError
 from app.services.incident_service import IncidentService
 
+# The smallest content that passes the check of a .png: its signature.
+PNG = b"\x89PNG\r\n\x1a\n"
+
 
 @pytest.fixture
 def repo():
@@ -151,17 +154,28 @@ def test_assigning_to_a_user_that_does_not_exist_raises_lookup_error(service, re
 
 
 def test_create_incident_with_file_saves_the_attachment_together_with_the_ticket(service, ana):
-    incident = service.create_incident(ana, "t", "d", 1, None, "foto.png", "image/png", b"datos")
+    incident = service.create_incident(ana, "t", "d", 1, None, "foto.png", PNG)
 
     assert incident.attachment.filename == "foto.png"
+    # The type comes from the check of the content, not from the browser.
+    assert incident.attachment.filetype == "image/png"
     with open(incident.attachment.path, "rb") as file:
-        assert file.read() == b"datos"
+        assert file.read() == PNG
+
+
+def test_create_incident_rejects_a_file_whose_content_does_not_match_its_extension(service, repo, ana):
+    with pytest.raises(ValueError):
+        service.create_incident(ana, "t", "d", 1, None, "foto.png", b"<html><script>alert(1)</script>")
+
+    # Checked before saving: nothing reaches the disk or the database.
+    repo.create.assert_not_called()
+    assert not Attachment.folder().exists() or os.listdir(Attachment.folder()) == []
 
 
 def test_create_incident_removes_the_file_if_the_ticket_is_not_saved(service, repo, ana):
     repo.create.side_effect = RuntimeError("db caída")
 
     with pytest.raises(RuntimeError):
-        service.create_incident(ana, "t", "d", 1, None, "foto.png", "image/png", b"x")
+        service.create_incident(ana, "t", "d", 1, None, "foto.png", PNG)
 
     assert os.listdir(Attachment.folder()) == []

@@ -2,13 +2,21 @@
 import uuid
 from pathlib import Path
 
+import pytest
+
 from app.models.attachment import Attachment
 
 
-def test_the_stored_name_is_the_id_plus_the_extension_of_the_original_file():
+def test_the_stored_name_is_only_the_id_without_the_original_name_or_extension():
     attachment = Attachment(uuid.uuid4(), "informe.pdf", "application/pdf", 10)
 
-    assert attachment.stored_name == f"{attachment.id}.pdf"
+    assert attachment.stored_name == str(attachment.id)
+
+
+@pytest.mark.parametrize("filename", ["", "a" * 256], ids=["empty", "too_long"])
+def test_a_name_that_does_not_fit_in_the_database_is_rejected(filename):
+    with pytest.raises(ValueError):
+        Attachment(uuid.uuid4(), filename, "text/plain", 10)
 
 
 def test_the_full_path_is_built_from_the_folder_and_the_stored_name():

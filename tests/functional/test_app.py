@@ -5,6 +5,9 @@ ANA = "ana@example.com"
 EVA = "eva@example.com"
 MARTA = "marta@example.com"
 
+# Starts with the PDF signature, so it passes the check of the content.
+PDF = b"%PDF-1.4 datos"
+
 
 def create_incident(client, incidents, title="Phishing", severity="3", **extra):
     """Creates a ticket through the form and returns it."""
@@ -41,10 +44,10 @@ def test_create_a_ticket_and_see_it_in_the_list_and_the_detail(client, login, in
 def test_the_attachment_is_saved_with_the_ticket_and_can_be_downloaded(client, login, incidents):
     login(ANA)
 
-    incident = create_incident(client, incidents, file=(BytesIO(b"datos"), "informe.pdf"))
+    incident = create_incident(client, incidents, file=(BytesIO(PDF), "informe.pdf"))
 
     assert "informe.pdf" in client.get(f"/incidents/{incident.id}").text
-    assert client.get(f"/incidents/{incident.id}/attachment").data == b"datos"
+    assert client.get(f"/incidents/{incident.id}/attachment").data == PDF
 
 
 def test_a_comment_appears_in_the_detail(client, login, incidents):
@@ -123,7 +126,7 @@ def test_a_missing_incident_and_a_forbidden_one_look_exactly_the_same(client, lo
 
 def test_every_incident_route_answers_404_to_someone_who_may_not_use_it(client, login, incidents, users):
     login(ANA)
-    incident = create_incident(client, incidents, file=(BytesIO(b"datos"), "informe.pdf"))
+    incident = create_incident(client, incidents, file=(BytesIO(PDF), "informe.pdf"))
     client.post("/logout")
     login(EVA)
     eva = users.get_by_email(EVA)

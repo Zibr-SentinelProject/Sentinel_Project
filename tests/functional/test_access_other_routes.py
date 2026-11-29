@@ -21,7 +21,7 @@ def incident_of_ana(client, login, incidents):
     login(ANA)
     client.post("/incidents/new", content_type="multipart/form-data",
                 data={"title": "Phishing", "description": "Correo sospechoso", "severity": "3",
-                      "file": (BytesIO(b"datos"), "informe.pdf")})
+                      "file": (BytesIO(b"%PDF-1.4 datos"), "informe.pdf")})
     client.post("/logout")
     return incidents.incidents[-1]
 
