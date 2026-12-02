@@ -1,6 +1,8 @@
 """Functional tests: the main flows of the app, from the browser's point of view."""
 from io import BytesIO
 
+import pymysql
+
 ANA = "ana@example.com"
 EVA = "eva@example.com"
 MARTA = "marta@example.com"
@@ -21,6 +23,23 @@ def test_login_with_a_wrong_password_shows_an_error(client):
 
     assert response.status_code == 401
     assert "Invalid email or password" in response.text
+
+
+def test_a_database_error_in_the_login_shows_a_generic_page_and_only_logs_the_detail(
+        client, users, monkeypatch, caplog):
+    def broken(email):
+        raise pymysql.err.OperationalError(1045, "Access denied for user 'sentinel'@'10.0.0.5' SELECT secret")
+    monkeypatch.setattr(users, "get_by_email", broken)
+
+    response = client.post("/login", data={"email": ANA, "password": "whatever1"})
+
+    assert response.status_code == 500
+    assert "Something went wrong" in response.text
+    # Nothing of the SQL error reaches the user...
+    for secret in ("Access denied", "10.0.0.5", "SELECT secret", "Traceback", "1045"):
+        assert secret not in response.text
+    # ...and it is in the log.
+    assert "Access denied for user" in caplog.text
 
 
 def test_the_list_needs_a_login(client):
@@ -57,6 +76,29 @@ def test_a_comment_appears_in_the_detail(client, login, incidents):
     client.post(f"/incidents/{incident.id}/comments", data={"content": "Gracias por avisar"})
 
     assert "Gracias por avisar" in client.get(f"/incidents/{incident.id}").text
+
+
+def test_a_comment_with_html_is_shown_as_text_and_never_runs(client, login, incidents):
+    login(ANA)
+    incident = create_incident(client, incidents)
+    payload = '<script>alert(1)</script><img src=x onerror=alert(2)>'
+
+    client.post(f"/incidents/{incident.id}/comments", data={"content": payload})
+    page = client.get(f"/incidents/{incident.id}").text
+
+    # The raw tags are not in the page; their escaped version is.
+    assert "<script>alert(1)</script>" not in page
+    assert "<img src=x" not in page
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in page
+
+
+def test_a_comment_keeps_accents_and_emoji(client, login, incidents):
+    login(ANA)
+    incident = create_incident(client, incidents)
+
+    client.post(f"/incidents/{incident.id}/comments", data={"content": "Revisión urgente ñandú 🚨"})
+
+    assert "Revisión urgente ñandú 🚨" in client.get(f"/incidents/{incident.id}").text
 
 
 def test_search_filters_the_list_by_title(client, login, incidents):
@@ -209,3 +251,107 @@ def test_only_the_buttons_the_user_can_use_are_shown(client, login, incidents, u
     page = client.get(f"/incidents/{incident.id}").text
     assert "Assign analyst" in page
     assert "Close incident" not in page
+
+
+def test_the_creator_edits_the_title_description_and_severity(client, login, incidents):
+    login(ANA)
+    incident = create_incident(client, incidents, title="Viejo", severity="1")
+
+    page = client.get(f"/incidents/{incident.id}/edit").text
+    response = client.post(f"/incidents/{incident.id}/edit",
+                           data={"title": "Nuevo título 🚨", "description": "Nueva descripción", "severity": "4"})
+
+    assert 'value="Viejo"' in page
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith(f"/incidents/{incident.id}")
+    assert (incident.title, incident.description, incident.severity) == ("Nuevo título 🚨", "Nueva descripción", 4)
+    assert "Nuevo título 🚨" in client.get(f"/incidents/{incident.id}").text
+
+
+def test_the_edit_form_escapes_what_comes_from_the_database(client, login, incidents):
+    login(ANA)
+    incident = create_incident(client, incidents, title='"><script>alert(1)</script>')
+
+    page = client.get(f"/incidents/{incident.id}/edit").text
+
+    assert "<script>alert(1)</script>" not in page
+
+
+def test_someone_else_cannot_see_or_send_the_edit_form(client, login, incidents):
+    login(ANA)
+    incident = create_incident(client, incidents, title="Mio")
+    client.post("/logout")
+    login(EVA)
+
+    get_response = client.get(f"/incidents/{incident.id}/edit")
+    post_response = client.post(f"/incidents/{incident.id}/edit",
+                                data={"title": "Hack", "description": "Hack", "severity": "1"})
+
+    assert (get_response.status_code, post_response.status_code) == (404, 404)
+    assert incident.title == "Mio"
+
+
+def test_the_edit_needs_a_login(client, incidents):
+    response = client.post("/incidents/00000000-0000-0000-0000-000000000000/edit", data={"title": "x"})
+
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("/login")
+
+
+def test_an_invalid_edit_shows_an_error_and_changes_nothing(client, login, incidents):
+    login(ANA)
+    incident = create_incident(client, incidents, title="Viejo", severity="2")
+
+    for data in ({"title": "", "description": "d", "severity": "1"},
+                 {"title": "t", "description": "d", "severity": "abc"},
+                 {"title": "t", "description": "d"},
+                 {"title": "a" * 201, "description": "d", "severity": "1"}):
+        response = client.post(f"/incidents/{incident.id}/edit", data=data)
+        assert response.status_code == 302
+
+    assert (incident.title, incident.severity) == ("Viejo", 2)
+
+
+def test_a_closed_incident_cannot_be_edited(client, login, users, incidents):
+    login(ANA)
+    incident = create_incident(client, incidents, title="Viejo")
+    incident.assign(users.get_by_email(MARTA).id)
+    incident.close()
+
+    response = client.post(f"/incidents/{incident.id}/edit",
+                           data={"title": "Nuevo", "description": "d", "severity": "1"})
+
+    assert response.status_code == 404
+    assert incident.title == "Viejo"
+
+
+def test_the_edit_button_is_only_for_who_can_edit(client, login, users, incidents):
+    login(ANA)
+    incident = create_incident(client, incidents)
+    owner_page = client.get(f"/incidents/{incident.id}").text
+    client.post("/logout")
+    login(MARTA)
+    free_analyst_page = client.get(f"/incidents/{incident.id}").text
+    client.post(f"/incidents/{incident.id}/assign", data={"analyst_id": str(users.get_by_email(MARTA).id)})
+    assigned_page = client.get(f"/incidents/{incident.id}").text
+
+    assert f"/incidents/{incident.id}/edit" in owner_page
+    assert f"/incidents/{incident.id}/edit" not in free_analyst_page
+    assert f"/incidents/{incident.id}/edit" in assigned_page
+
+
+def test_creating_with_an_invalid_severity_shows_an_error_and_creates_nothing(client, login, incidents):
+    login(ANA)
+
+    for severity in ("abc", "", "9"):
+        response = client.post("/incidents/new", content_type="multipart/form-data",
+                               data={"title": "t", "description": "d", "severity": severity},
+                               headers={"Referer": "http://localhost/incidents/new"}, follow_redirects=True)
+        assert response.status_code == 200
+        assert "Invalid severity" in response.text
+
+    # A form without the field at all (a hand-made request) is the same case.
+    response = client.post("/incidents/new", content_type="multipart/form-data",
+                           data={"title": "t", "description": "d"}, follow_redirects=True)
+    assert "Invalid severity" in response.text
+    assert incidents.incidents == []

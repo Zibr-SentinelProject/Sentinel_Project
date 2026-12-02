@@ -204,3 +204,63 @@ def test_create_incident_removes_the_file_if_the_ticket_is_not_saved(service, re
         service.create_incident(ana, "t", "d", 1, None, "foto.png", PNG)
 
     assert os.listdir(Attachment.folder()) == []
+
+
+def test_the_creator_edits_their_incident_and_it_is_saved(service, repo, ana):
+    incident = Incident(ana.id, "viejo", "viejo", 1)
+    repo.get_by_id.return_value = incident
+    repo.update_details.side_effect = lambda id, saved: saved
+
+    service.edit_incident(ana, incident.id, "Nuevo", "Nueva descripción", "4")
+
+    assert (incident.title, incident.description, incident.severity) == ("Nuevo", "Nueva descripción", 4)
+    repo.update_details.assert_called_once_with(incident.id, incident)
+
+
+def test_someone_else_cannot_edit_and_nothing_is_saved(service, repo, ana, eva):
+    incident = Incident(ana.id, "viejo", "viejo", 1)
+    repo.get_by_id.return_value = incident
+
+    with pytest.raises(AccessDeniedError) as error:
+        service.edit_incident(eva, incident.id, "Hack", "Hack", "1")
+
+    assert error.value.status == 404
+    assert incident.title == "viejo"
+    repo.update_details.assert_not_called()
+
+
+@pytest.mark.parametrize("severity", ["abc", "", None, "0", "9", "1 OR 1=1"])
+def test_edit_with_an_invalid_severity_raises_and_saves_nothing(service, repo, ana, severity):
+    incident = Incident(ana.id, "viejo", "viejo", 1)
+    repo.get_by_id.return_value = incident
+
+    with pytest.raises(ValueError):
+        service.edit_incident(ana, incident.id, "Nuevo", "Nueva", severity)
+
+    assert incident.title == "viejo"
+    repo.update_details.assert_not_called()
+
+
+def test_a_closed_incident_cannot_be_edited_even_by_its_creator(service, repo, ana):
+    incident = Incident(ana.id, "viejo", "viejo", 1)
+    incident.close()
+    repo.get_by_id.return_value = incident
+
+    with pytest.raises(AccessDeniedError):
+        service.edit_incident(ana, incident.id, "Nuevo", "Nueva", "1")
+
+    repo.update_details.assert_not_called()
+
+
+@pytest.mark.parametrize("severity", ["abc", "", None, "0", "5", "1 OR 1=1", 99])
+def test_create_with_an_invalid_severity_raises_and_saves_nothing(service, repo, ana, severity):
+    with pytest.raises(ValueError, match="Invalid severity"):
+        service.create_incident(ana, "t", "d", severity)
+
+    repo.create.assert_not_called()
+
+
+def test_create_accepts_the_severity_as_text_from_the_form(service, repo, ana):
+    incident = service.create_incident(ana, "t", "d", "3")
+
+    assert incident.severity == 3

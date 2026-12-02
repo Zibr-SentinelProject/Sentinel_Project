@@ -75,6 +75,10 @@ class FakeIncidentRepo:
     def update(self, incident_id, incident):
         return incident
 
+    def update_details(self, incident_id, incident):
+        # The service already changed the object in memory, which is the "saved" data of this fake.
+        return incident
+
     def _with_names(self, incident):
         # The real repository fills these two with a JOIN.
         incident.user_name = self.users.get_by_id(incident.user_id).name

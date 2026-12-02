@@ -48,3 +48,36 @@ def test_close_sets_state_and_close_date():
 
     assert incident.is_closed()
     assert incident.close_date is not None
+
+
+def test_edit_changes_title_description_and_severity_and_trims_spaces():
+    incident = make_incident()
+
+    incident.edit("  Nuevo título 🚨  ", "  Nueva descripción  ", Incident.CRITICAL)
+
+    assert incident.title == "Nuevo título 🚨"
+    assert incident.description == "Nueva descripción"
+    assert incident.severity == Incident.CRITICAL
+
+
+@pytest.mark.parametrize("title, description, severity", [
+    ("", "d", 1), ("   ", "d", 1), (None, "d", 1), ("a" * 201, "d", 1),
+    ("t", "", 1), ("t", "   ", 1), ("t", "d" * 10001, 1),
+    ("t", "d", 0), ("t", "d", 5), ("t", "d", "3"), ("t", "d", None),
+])
+def test_edit_with_an_invalid_value_raises_and_changes_nothing(title, description, severity):
+    incident = make_incident()
+    before = (incident.title, incident.description, incident.severity)
+
+    with pytest.raises(ValueError):
+        incident.edit(title, description, severity)
+
+    assert (incident.title, incident.description, incident.severity) == before
+
+
+def test_a_closed_incident_cannot_be_edited():
+    incident = make_incident()
+    incident.close()
+
+    with pytest.raises(ValueError):
+        incident.edit("t", "d", 1)

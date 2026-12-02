@@ -236,3 +236,25 @@ def test_search_hides_the_database_error_from_the_caller_and_logs_it(repo, curso
 
     assert "secret" not in str(error.value)
     assert "secret host details" in caplog.text
+
+
+def test_update_details_changes_only_title_description_and_severity_and_commits(repo, connection, cursor):
+    incident = Incident(uuid.uuid4(), "Nuevo", "Nueva", 4)
+
+    result = repo.update_details(incident.id, incident)
+
+    query, params = cursor.execute.call_args.args
+    assert query == "UPDATE incident SET title = %s, description = %s, severity_id = %s WHERE id = %s"
+    assert params == ("Nuevo", "Nueva", 4, incident.id)
+    connection.commit.assert_called_once()
+    assert result is incident
+
+
+def test_update_details_rolls_back_and_raises_when_the_database_fails(repo, connection, cursor):
+    cursor.execute.side_effect = pymysql.err.OperationalError(2013, "lost connection")
+
+    with pytest.raises(pymysql.MySQLError):
+        repo.update_details(uuid.uuid4(), Incident(uuid.uuid4(), "t", "d", 1))
+
+    connection.rollback.assert_called_once()
+    connection.commit.assert_not_called()
