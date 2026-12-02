@@ -44,7 +44,7 @@ Browser -> routes -> services -> repositories -> database (MariaDB)
 | `services/` | Business rules. `authorization.py` decides who can do what. `factory.py` wires services to repositories, and `link_service.py` fetches the page title of an incident's source link. |
 | `routes/` | Flask blueprints, one per area (see below). |
 | `templates/` | Jinja2 pages. `base.html` is the shared layout. |
-| `utils/` | `security.py`: password hashing and checking with bcrypt. |
+| `utils/` | `security.py`: password hashing and checking with bcrypt, and the check of attachments. `file_info.py`: runs `file` on an attachment. |
 | `static/` | Stylesheet (`css/style.css`) and favicon (`img/favicon.svg`). |
 
 ### Routes (`app/routes/`)
@@ -53,9 +53,9 @@ Browser -> routes -> services -> repositories -> database (MariaDB)
 |------|---------|
 | `common.py` | Home page, `current_user()`, the `requires_permission(action)` decorator and the error handlers. |
 | `auth.py` | Register, log in, log out (POST) and change password. |
-| `incidents.py` | List, create, view, assign and close incidents. |
+| `incidents.py` | List (search, filters, sorting), create, view, edit, assign and close incidents. |
 | `comments.py` | Comments on an incident. |
-| `attachments.py` | Download an incident's attachment. |
+| `attachments.py` | Download an attachment by its id (`/attachments/<id>`). |
 | `users.py` | List users and change roles (admins only). The routes to create users (`/users/new`) are commented out (see below). |
 
 ### Tests and docs
@@ -127,9 +127,53 @@ One mechanism decides everything, in `app/services/authorization.py`:
 - **Creating users from the admin panel is disabled.** The routes `GET` and `POST /users/new` in `app/routes/users.py` are commented out, and nothing links to the page `new_user.html`. Anyone can already register freely (`/register`) and an admin can change roles (`POST /users/<id>/role`), so keeping the route would make the attack surface bigger without any benefit. `UserService.create_user()` is kept, and the group still has to comment it out while the free registration is available. If registration is closed, enable the routes again and add a link in `users.html`.
 - **Deleting users is not implemented**, to avoid orphan tickets: incidents point to the user who created them and to the analyst assigned to them, and they would be left without an owner.
 
+## Phase 3a: search, forms and output
+
+- **Search and sorting** (`GET /incidents`). All the parameters are optional, can be combined and live in the URL, so a search can be bookmarked or shared:
+
+  | Parameter | Meaning |
+  |-----------|---------|
+  | `q` | Text searched in the title and the description. `%` and `_` are searched as plain text. |
+  | `severity` | 1 to 4 (Low, Medium, High, Critical). |
+  | `state` | 1 to 3 (Open, Pending, Closed). |
+  | `date_from`, `date_to` | `YYYY-MM-DD`, both days included. |
+  | `sort` | `date` (default), `severity` or `title`. |
+  | `dir` | `DESC` (default) or `ASC`. |
+
+  Every value goes to the database as a `%s` parameter. `sort` and `dir` are the only pieces that become SQL text, and they come from a fixed list (`SORT_COLUMNS` in `incident_repo.py`); anything else falls back to the default.
+- **Wrong filters show an empty list, not an error.** A severity, state or date that is not valid, and a failed database query, both show "No incidents to show". The detail of a database failure is only written in the log.
+- **Edit an incident** (`/incidents/<id>/edit`): title, description and severity. Only the creator and the assigned analyst can, checked on the server; nobody can edit a closed incident.
+- **Comments are escaped** (the `|safe` filter was removed), so HTML in a comment is shown as text.
+- **utf8mb4** in the tables (`init.sql`), the server (`docker-compose.yml`) and the connection, so accents and emoji work. `init.sql` only runs on an empty volume: to apply it to an old database, run `docker compose down -v` (this deletes the data).
+- **Database errors** in any page (login, register, comments...) show a generic page; the SQL error is only in the log.
+- **Debug mode is off by default.** Turn it on only on your own machine: `FLASK_DEBUG=1 docker compose up`.
+
+- **Attachments:** up to 5 files per incident (`Attachment.MAX_ATTACHMENTS`), 5 MB each, only when the incident is created. All of them are checked before any is saved; if one fails, nothing is created and the message says which one and why. They are stored outside `static/`, named with their id and without extension, and downloaded by id (`/attachments/<id>`) after checking the permission on the incident.
+
+- **File info:** when a file is uploaded, the app runs `file --brief -- <internal path>` (list of arguments, no shell, 5 s limit, `app/utils/file_info.py`). Only the internal path (the id) is passed, never the original name. The output is saved in `attachment.file_info` (500 characters at most) and escaped on the page. If `file` fails, the upload still works and the page shows "Not available". We chose `file` over `exiftool` (it shows less metadata and parses fewer formats) and saving at upload over running it on every visit. The Docker image installs it; without Docker, install the `file` package.
+
+### Old databases: migrate, do not reset
+
+`init.sql` drops the tables, so it is only for new databases. To keep the attachments of an older one we chose to **migrate** them with `migrate_attachments.py`. Make a backup of the database and of the attachments folder first, then run:
+
+```bash
+python migrate_attachments.py                              # without Docker
+docker compose run --rm web python migrate_attachments.py  # with Docker
+```
+
+It adds the new columns (and fills `file_info`), sets the uploader to the creator of the incident and the date to its opening date, renames each file to its id, and detects the type again from the content. It deletes nothing and can be run again. Files that are missing or fail the checks are printed at the end (they are kept as `application/octet-stream`). It only migrates the `attachment` table, not other changes of older versions.
+
+### Decisions kept on purpose
+
+- **The status is called `state`** (`OPEN`, `PENDING`, `CLOSED`), not `status` with "in progress". It already existed, has a default of `OPEN` and a foreign key to `con_state` (the database rejects other values), so we did not add a second column.
+- **The severity cookie stays.** The severity chosen in the filter is remembered and applied when the URL has no `severity`. The price: a shared link without `severity` can show different results to different people. The value is checked like any other, so a changed cookie cannot break the page.
+- **The creator can change the severity** when editing, even after an analyst has judged it. The brief asks for it; there is no record of who changed what or when.
+- **Errors are printed, not logged**, in `comment_repo.py` and `incident_repo.py` (`create`): the project has no logging setup yet. `search` and `update_details` do use `logging`.
+- **The source link is still not checked** (a `javascript:` link would run on click). It is shortcut #7 of the Phase 1 report.
+
 ### Known risks (not fixed in this phase)
 
-Documented in the Phase 2 report, section 7: no CSRF tokens, stored XSS in comments (`|safe`), uploaded files without type or size limits, no HTTPS and Secure cookie by default, server requests to user URLs (SSRF), unhandled server error pages, no login rate limit, no security headers and open registration.
+Documented in the Phase 2 report, section 7: no CSRF tokens, uploaded files without type or size limits, no HTTPS and Secure cookie by default, server requests to user URLs (SSRF), unhandled server error pages, no login rate limit, no security headers and open registration.
 
 ## Run in development (Docker)
 
@@ -154,7 +198,7 @@ The code folder is mounted into the container, so edits reload automatically. Th
 docker compose down -v
 ```
 
-`docker-compose.yml` uses a fixed `SECRET_KEY` and `FLASK_DEBUG` only for development. Do not use these values in production.
+`docker-compose.yml` uses a fixed `SECRET_KEY` only for development. Do not use it in production. Debug mode is off by default; to turn it on (on your own machine only), run `FLASK_DEBUG=1 docker compose up`.
 
 ## Run without Docker
 
@@ -165,7 +209,7 @@ python -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 cp env.example .env        # then edit it with your database data and a long random SECRET_KEY
 mysql -u <user> -p <db_name> < init.sql
-flask --app run run --debug
+flask --app run run            # add --debug only on your own machine
 ```
 
 ## Tests and lint
