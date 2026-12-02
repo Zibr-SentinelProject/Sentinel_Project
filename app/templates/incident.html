@@ -31,12 +31,12 @@
           </section>
 
           <section class="card">
-            <h2>Attachment</h2>
-            {% if incident.attachment %}
-            <p><a href="/incidents/{{ incident.id }}/attachment">{{ incident.attachment.filename }}</a></p>
+            <h2>Attachments</h2>
+            {% for attachment in incident.attachments %}
+            <p><a href="/attachments/{{ attachment.id }}">{{ attachment.filename }}</a></p>
             {% else %}
-            <p>No attachment.</p>
-            {% endif %}
+            <p>No attachments.</p>
+            {% endfor %}
           </section>
 
           <section class="card">

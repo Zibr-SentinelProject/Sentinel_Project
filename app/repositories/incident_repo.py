@@ -94,9 +94,8 @@ class IncidentRepository (RepositoryABC):
                     incident.analyst_id,
                     incident.source_url, incident.source_title,
                 ))
-                # The attachment goes in the same transaction: either both rows are saved or none.
-                if incident.attachment:
-                    attachment = incident.attachment
+                # The attachments go in the same transaction: either every row is saved or none.
+                for attachment in incident.attachments:
                     cursor.execute(
                         "INSERT INTO attachment (id, incident_id, filename, filetype, filesize, stored_name, "
                         "uploader_id, uploaded_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
@@ -236,28 +235,53 @@ class IncidentRepository (RepositoryABC):
             return None
 
         incident = self._row_to_incident(result)
-        incident.attachment = self._get_attachment(incident.id)
+        incident.attachments = self._get_attachments(incident.id)
         return incident
 
-    def _get_attachment(self, incident_id: UUID):
-        """Gets the attachment of an incident.
+    def _get_attachments(self, incident_id: UUID):
+        """Gets the files of an incident.
 
         Args:
             incident_id (UUID): The UUID of the incident
 
         Returns:
-            attachment (Attachment): The attachment, or None if the incident has no file
+            attachments (List): The files, or [] if the incident has none
         """
         query = (
             "SELECT a.id, a.incident_id, a.filename, a.filetype, a.filesize, a.stored_name, "
             "a.uploader_id, a.uploaded_at, u.name AS uploader_name "
-            "FROM attachment a INNER JOIN user u ON u.id = a.uploader_id WHERE a.incident_id = %s"
+            "FROM attachment a INNER JOIN user u ON u.id = a.uploader_id "
+            "WHERE a.incident_id = %s ORDER BY a.uploaded_at, a.filename"
         )
         with self.db_connection.cursor(DictCursor) as cursor:
             cursor.execute(query, (incident_id,))
+            rows = cursor.fetchall()
+        return [self._row_to_attachment(row) for row in rows]
+
+    def get_attachment(self, attachment_id: UUID):
+        """Gets one file by its own id. It does not check permissions: the service does.
+
+        Args:
+            attachment_id (UUID): The UUID of the attachment
+
+        Returns:
+            attachment (Attachment): The file, or None if it does not exist
+        """
+        query = (
+            "SELECT a.id, a.incident_id, a.filename, a.filetype, a.filesize, a.stored_name, "
+            "a.uploader_id, a.uploaded_at, u.name AS uploader_name "
+            "FROM attachment a INNER JOIN user u ON u.id = a.uploader_id "
+            "WHERE a.id = %s"
+        )
+        with self.db_connection.cursor(DictCursor) as cursor:
+            cursor.execute(query, (attachment_id,))
             row = cursor.fetchone()
         if row is None:
             return None
+        return self._row_to_attachment(row)
+
+    def _row_to_attachment(self, row: dict) -> Attachment:
+        """Turns a database row into an Attachment."""
         return Attachment(
             id=UUID(str(row["id"])),
             incident_id=UUID(str(row["incident_id"])),

@@ -2,6 +2,7 @@ from uuid import UUID
 
 from flask import Blueprint, make_response, redirect, render_template, request
 
+from app.models.attachment import Attachment
 from app.repositories.abc_repo import RepositoryError
 from app.routes.common import current_user
 from app.services.authorization import (
@@ -78,12 +79,13 @@ def new_incident_page():
     user = current_user()
     if user is None:
         return redirect("/login")
-    return render_template("new_incident.html", user=user)
+    return render_template("new_incident.html", user=user, max_files=Attachment.MAX_ATTACHMENTS,
+                           max_size_mb=Attachment.MAX_FILE_SIZE // (1024 * 1024))
 
 
 @incidents_bp.post("/incidents/new")
 def create_incident():
-    """Creates an incident with the data of the form (and the file, if there is one).
+    """Creates an incident with the data of the form (and the files, if there are any).
 
     If the user is not logged in, it goes to the login. When it works, it goes to the list of incidents.
     """
@@ -97,13 +99,14 @@ def create_incident():
     source_url = request.form.get("source_url")
     service = get_incident_service()
 
-    # The attachment is optional and can only be added here, together with the ticket.
-    file = request.files.get("file")
-    if file is not None and file.filename:
-        service.create_incident(user, title, description, severity, source_url,
-                                file.filename, file.read())
-    else:
-        service.create_incident(user, title, description, severity, source_url)
+    # The files are optional and can only be added here, together with the ticket.
+    # An empty file field arrives as a file without name: it is skipped.
+    files = []
+    for file in request.files.getlist("files"):
+        if file.filename:
+            files.append((file.filename, file.read()))
+
+    service.create_incident(user, title, description, severity, source_url, files)
     return redirect("/incidents")
 
 
