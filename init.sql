@@ -1,3 +1,5 @@
+-- All tables use utf8mb4 (accents, ñ and emoji). The connection also uses it (app/db/database.py).
+
 DROP TABLE IF EXISTS attachment;
 DROP TABLE IF EXISTS comment;
 DROP TABLE IF EXISTS incident;
@@ -11,17 +13,17 @@ CREATE TABLE IF NOT EXISTS user (
     email    VARCHAR(255) NOT NULL UNIQUE,
     password VARCHAR(255) NOT NULL,
     role     ENUM('EMPLOYEE', 'ANALYST', 'ADMIN') NOT NULL DEFAULT 'EMPLOYEE'
-);
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS con_severity (
     id          INT(1) NOT NULL PRIMARY KEY,
     name        VARCHAR(8) NOT NULL
-);
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS con_state (
     id          INT(1) NOT NULL PRIMARY KEY,
     name        VARCHAR(7) NOT NULL
-);
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS incident (
     id          UUID PRIMARY KEY DEFAULT UUID(),
@@ -39,7 +41,7 @@ CREATE TABLE IF NOT EXISTS incident (
     CONSTRAINT fk_incidents_analyst FOREIGN KEY (analyst_id) REFERENCES user (id),
     CONSTRAINT fk_incidents_severity FOREIGN KEY (severity_id) REFERENCES con_severity (id),
     CONSTRAINT fk_incidents_state FOREIGN KEY (state_id) REFERENCES con_state (id)
-);
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS comment (
     id          UUID PRIMARY KEY DEFAULT UUID(),
@@ -49,7 +51,7 @@ CREATE TABLE IF NOT EXISTS comment (
     timestamp   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_comments_author FOREIGN KEY (author_id) REFERENCES user (id),
     CONSTRAINT fk_comments_incident FOREIGN KEY (incident_id) REFERENCES incident (id) ON DELETE CASCADE
-);
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS attachment (
     id          UUID PRIMARY KEY DEFAULT UUID(),
@@ -58,8 +60,12 @@ CREATE TABLE IF NOT EXISTS attachment (
     filetype    VARCHAR(100) NOT NULL,
     filesize    INT UNSIGNED NOT NULL,
     stored_name VARCHAR(255) NOT NULL,
-    CONSTRAINT fk_attachments_incident FOREIGN KEY (incident_id) REFERENCES incident (id) ON DELETE CASCADE
-);
+    file_info   VARCHAR(500) NULL,
+    uploader_id UUID NOT NULL,
+    uploaded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_attachments_incident FOREIGN KEY (incident_id) REFERENCES incident (id) ON DELETE CASCADE,
+    CONSTRAINT fk_attachments_uploader FOREIGN KEY (uploader_id) REFERENCES user (id)
+) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT IGNORE INTO con_severity (id, name)
 VALUES (1, 'LOW'), (2, 'MEDIUM'), (3, 'HIGH'), (4, 'CRITICAL');

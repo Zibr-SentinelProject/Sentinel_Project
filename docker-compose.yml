@@ -1,6 +1,8 @@
 services:
   db:
     image: mariadb:11
+    # utf8mb4 as the default of the server, for any table or database created later.
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
     environment:
       MARIADB_ROOT_PASSWORD: root
       MARIADB_DATABASE: sentinel
@@ -27,7 +29,8 @@ services:
       DB_PASSWORD: sentinel
       DB_NAME: sentinel
       SECRET_KEY: dev-secret-key
-      FLASK_DEBUG: "1"
+      # Debug is OFF unless you ask for it: FLASK_DEBUG=1 docker compose up
+      FLASK_DEBUG: "${FLASK_DEBUG:-0}"
     volumes:
       # Código montado: los cambios se recargan sin reconstruir la imagen
       - .:/code
