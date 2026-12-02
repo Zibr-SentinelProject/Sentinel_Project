@@ -5,6 +5,7 @@ from uuid import UUID
 from flask import Blueprint, flash, redirect, render_template, request, session
 from werkzeug.exceptions import RequestEntityTooLarge
 
+from app.repositories.abc_repo import RepositoryError
 from app.services.authorization import AccessDeniedError, require
 from app.services.factory import get_user_service
 
@@ -116,6 +117,15 @@ def register_error_handlers(app):
     def not_found(error):
         """Something does not exist (LookupError): the same 404 page as a denied incident, never a redirect."""
         return render_template("error.html", status=404, message="Not found"), 404
+
+    @app.errorhandler(RepositoryError)
+    def database_failed(error):
+        """A database query failed (RepositoryError): a generic message for the user.
+
+        The detail (query, server message) was already written in the log by the repository,
+        so nothing internal is shown on the page.
+        """
+        return render_template("error.html", status=500, message=str(error)), 500
 
     @app.errorhandler(ValueError)
     def bad_request(error):
