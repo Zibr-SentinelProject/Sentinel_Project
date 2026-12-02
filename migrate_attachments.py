@@ -5,11 +5,12 @@ Usage (make a backup of the database and of the attachments folder first):
     docker compose run --rm web python migrate_attachments.py
 
 It can be run more than once. For each old attachment it:
-    1. Adds the missing columns (stored_name, uploader_id, uploaded_at).
+    1. Adds the missing columns (stored_name, file_info, uploader_id, uploaded_at).
     2. Sets the uploader to the creator of the incident and the date to the day it was opened
        (files could only be attached when the incident was created).
     3. Renames the file to the id of the attachment, without extension.
     4. Detects the type again from the content.
+    5. Saves what the `file` program says about it (only where it is still empty).
 Files that are missing or do not pass the checks are listed at the end.
 """
 from pathlib import Path
@@ -18,6 +19,7 @@ from pymysql.cursors import DictCursor
 
 from app.db.database import create_connection
 from app.models.attachment import Attachment
+from app.utils.file_info import NOT_AVAILABLE, describe_file
 from app.utils.security import validate_attachment
 
 # Type given to a file that does not pass today's checks: it can only be downloaded, like every attachment.
@@ -121,6 +123,27 @@ def has_uploader_key(cursor) -> bool:
     return cursor.fetchone()["total"] > 0
 
 
+def fill_file_info(connection, cursor):
+    """Saves what `file` says about the attachments that do not have it yet.
+
+    A file that is not on disk, or that `file` cannot describe, stays empty, so a later run tries again.
+    """
+    cursor.execute(
+        "SELECT id, incident_id, filename, filetype, filesize, stored_name FROM attachment WHERE file_info IS NULL"
+    )
+    rows = cursor.fetchall()
+    for row in rows:
+        attachment = Attachment(row["incident_id"], row["filename"], row["filetype"], row["filesize"],
+                                id=row["id"], stored_name=row["stored_name"])
+        if not attachment.path.is_file():
+            continue
+        info = describe_file(attachment)
+        if info == NOT_AVAILABLE:
+            continue
+        cursor.execute("UPDATE attachment SET file_info = %s WHERE id = %s", (info, row["id"]))
+        connection.commit()
+
+
 def migrate(connection) -> list:
     """Migrates the whole table.
 
@@ -130,6 +153,7 @@ def migrate(connection) -> list:
     warnings = []
     with connection.cursor(DictCursor) as cursor:
         cursor.execute("ALTER TABLE attachment ADD COLUMN IF NOT EXISTS stored_name VARCHAR(255) NULL")
+        cursor.execute("ALTER TABLE attachment ADD COLUMN IF NOT EXISTS file_info VARCHAR(500) NULL")
         cursor.execute("ALTER TABLE attachment ADD COLUMN IF NOT EXISTS uploader_id UUID NULL")
         cursor.execute("ALTER TABLE attachment ADD COLUMN IF NOT EXISTS uploaded_at DATETIME NULL")
         cursor.execute(
@@ -168,6 +192,7 @@ def migrate(connection) -> list:
                 "FOREIGN KEY (uploader_id) REFERENCES user (id)"
             )
         connection.commit()
+        fill_file_info(connection, cursor)
     return warnings
 
 
