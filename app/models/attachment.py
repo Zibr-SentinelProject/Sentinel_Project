@@ -58,6 +58,21 @@ class Attachment():
             stored_name = str(self.id)
         self.stored_name = stored_name
 
+    @property
+    def size_text(self) -> str:
+        """The size written for people: bytes, KB or MB (1 KB = 1024 bytes).
+
+        Returns:
+            str: For example "512 B", "1.5 KB" or "5.0 MB"
+        """
+        if self.filesize < 1024:
+            return f"{self.filesize} B"
+        kilobytes = self.filesize / 1024
+        if kilobytes < 1024:
+            return f"{kilobytes:.1f} KB"
+        megabytes = kilobytes / 1024
+        return f"{megabytes:.1f} MB"
+
     @staticmethod
     def clean_filename(filename: str) -> str:
         """Cleans the original name of a file, only to show it. It is never used as a path on disk.
