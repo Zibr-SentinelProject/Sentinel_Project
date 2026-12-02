@@ -11,6 +11,6 @@ app = create_app()
 
 if __name__ == "__main__":
     # Only when the file is run directly (python run.py), not when Flask imports it.
-    # Debug mode is on unless FLASK_ENV is set to "production".
-    debug = os.getenv("FLASK_ENV", "development") != "production"
+    # Debug mode is OFF unless FLASK_DEBUG=1 is set on purpose (it shows tracebacks and allows running code).
+    debug = os.getenv("FLASK_DEBUG", "0") == "1"
     app.run(debug=debug)
