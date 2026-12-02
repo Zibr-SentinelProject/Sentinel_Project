@@ -13,7 +13,7 @@
       </p>
 
       <form class="filters" method="get" action="/incidents">
-        <input type="text" name="title" placeholder="Search by title" value="{{ title or '' }}">
+        <input type="text" name="q" placeholder="Search in title and description" value="{{ text }}">
         <select name="severity">
           <option value="">All severities</option>
           <option value="1" {{ 'selected' if severity == '1' }}>Low</option>
@@ -26,6 +26,17 @@
           <option value="1" {{ 'selected' if state == '1' }}>Open</option>
           <option value="2" {{ 'selected' if state == '2' }}>Pending</option>
           <option value="3" {{ 'selected' if state == '3' }}>Closed</option>
+        </select>
+        <label>From <input type="date" name="date_from" value="{{ date_from }}"></label>
+        <label>To <input type="date" name="date_to" value="{{ date_to }}"></label>
+        <select name="sort">
+          <option value="date" {{ 'selected' if sort == 'date' }}>Sort by date</option>
+          <option value="severity" {{ 'selected' if sort == 'severity' }}>Sort by severity</option>
+          <option value="title" {{ 'selected' if sort == 'title' }}>Sort by title</option>
+        </select>
+        <select name="dir">
+          <option value="DESC" {{ 'selected' if direction == 'DESC' }}>Descending</option>
+          <option value="ASC" {{ 'selected' if direction == 'ASC' }}>Ascending</option>
         </select>
         <button class="btn" type="submit">Search</button>
         <a href="/incidents">Clear</a>

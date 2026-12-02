@@ -24,29 +24,37 @@ incidents_bp = Blueprint("incidents", __name__)
 
 @incidents_bp.get("/incidents")
 def list_incidents():
-    """Shows the list of incidents, filtered by title, severity and state from the url.
+    """Shows the list of incidents, filtered and sorted with the parameters of the url.
 
-    Analysts see all of them and employees only their own. The severity chosen is saved in a cookie
-    as the default filter. If the user is not logged in, it goes to the login.
+    The parameters (all optional, and they can be combined, so the search can be bookmarked or shared):
+    q (text in the title or description), severity, state, date_from, date_to (YYYY-MM-DD),
+    sort (date, severity or title) and dir (ASC or DESC).
+
+    Analysts see all of them and employees only their own. The service checks every value,
+    so the route passes them as they come. The severity chosen is saved in a cookie as the default filter.
+    If the user is not logged in, it goes to the login.
     """
     user = current_user()
     if user is None:
         return redirect("/login")
 
-    title = request.args.get("title")
+    text = request.args.get("q", "")
     # Without a severity in the URL, the default filter saved in the cookie is applied.
     severity = request.args.get("severity", request.cookies.get("default_severity", ""))
     state = request.args.get("state", "")
+    date_from = request.args.get("date_from", "")
+    date_to = request.args.get("date_to", "")
+    sort = request.args.get("sort", "")
+    direction = request.args.get("dir", "").upper()
     service = get_incident_service()
 
     incidents = service.list_incidents(
-        user,
-        title=title,
-        severity=int(severity) if severity else None,
-        state=int(state) if state else None,
+        user, text=text, severity=severity, state=state,
+        date_from=date_from, date_to=date_to, sort=sort, direction=direction,
     )
-    response = make_response(render_template("incidents.html", user=user, incidents=incidents, title=title,
-                                             severity=severity, state=state,
+    response = make_response(render_template("incidents.html", user=user, incidents=incidents, text=text,
+                                             severity=severity, state=state, date_from=date_from,
+                                             date_to=date_to, sort=sort, direction=direction,
                                              can_manage_users=authorize(user, MANAGE_USERS)))
     # The severity chosen in the filter becomes the default for the next visits.
     if "severity" in request.args:
