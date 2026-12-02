@@ -47,7 +47,8 @@ class IncidentService:
             filetype = validate_attachment(filename, content)
             if filetype is None:
                 raise ValueError("Unsupported or invalid attachment")
-            incident.attachment = Attachment(incident.id, filename, filetype, len(content))
+            # The uploader is the logged-in user, never a value sent by the browser.
+            incident.attachment = Attachment(incident.id, filename, filetype, len(content), uploader_id=user.id)
             incident.attachment.save_file(content)
 
         try:

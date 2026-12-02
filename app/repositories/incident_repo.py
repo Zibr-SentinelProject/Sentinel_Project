@@ -98,10 +98,11 @@ class IncidentRepository (RepositoryABC):
                 if incident.attachment:
                     attachment = incident.attachment
                     cursor.execute(
-                        "INSERT INTO attachment (id, incident_id, filename, filetype, filesize, stored_name) "
-                        "VALUES (%s, %s, %s, %s, %s, %s)",
+                        "INSERT INTO attachment (id, incident_id, filename, filetype, filesize, stored_name, "
+                        "uploader_id, uploaded_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
                         (attachment.id, incident.id, attachment.filename,
-                         attachment.filetype, attachment.filesize, attachment.stored_name),
+                         attachment.filetype, attachment.filesize, attachment.stored_name,
+                         attachment.uploader_id, attachment.uploaded_at),
                     )
             self.db_connection.commit()
             return incident
@@ -248,8 +249,9 @@ class IncidentRepository (RepositoryABC):
             attachment (Attachment): The attachment, or None if the incident has no file
         """
         query = (
-            "SELECT id, incident_id, filename, filetype, filesize, stored_name "
-            "FROM attachment WHERE incident_id = %s"
+            "SELECT a.id, a.incident_id, a.filename, a.filetype, a.filesize, a.stored_name, "
+            "a.uploader_id, a.uploaded_at, u.name AS uploader_name "
+            "FROM attachment a INNER JOIN user u ON u.id = a.uploader_id WHERE a.incident_id = %s"
         )
         with self.db_connection.cursor(DictCursor) as cursor:
             cursor.execute(query, (incident_id,))
@@ -263,6 +265,9 @@ class IncidentRepository (RepositoryABC):
             filetype=row["filetype"],
             filesize=row["filesize"],
             stored_name=row["stored_name"],
+            uploader_id=UUID(str(row["uploader_id"])),
+            uploaded_at=row["uploaded_at"],
+            uploader_name=row["uploader_name"],
         )
 
     def get_by_user(self, user_id: UUID):

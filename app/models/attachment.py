@@ -1,4 +1,5 @@
 import os
+from datetime import datetime
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -13,7 +14,8 @@ class Attachment():
     MAX_FILENAME_LENGTH = 255
 
     def __init__(self, incident_id: UUID, filename: str, filetype: str, filesize: int, id: UUID = None,
-                 stored_name: str = None):
+                 stored_name: str = None, uploader_id: UUID = None, uploaded_at: datetime = None,
+                 uploader_name: str = None):
         """Creates an attachment.
 
         Args:
@@ -23,6 +25,11 @@ class Attachment():
             filesize (int): The size of the file
             id (UUID, optional): Only used when the attachment comes from the database. Defaults to None.
             stored_name (str, optional): Only used when the attachment comes from the database. Defaults to None.
+            uploader_id (UUID, optional): The user who uploaded the file. The database requires it.
+                Defaults to None.
+            uploaded_at (datetime, optional): When it was uploaded. Defaults to now.
+            uploader_name (str, optional): The name of the uploader, only filled when reading from the
+                database. Defaults to None.
 
         Raises:
             ValueError: If the file name is empty, does not fit in the database or has invisible characters
@@ -36,6 +43,9 @@ class Attachment():
         self.filename = filename
         self.filetype = filetype
         self.filesize = filesize
+        self.uploader_id = uploader_id
+        self.uploaded_at = uploaded_at or datetime.today().replace(microsecond=0)
+        self.uploader_name = uploader_name
         if stored_name is None:
             # PHASE3: Name of the file inside PATHFILE: only the random id, without any extension.
             # Nothing typed by the user reaches the disk, and without an extension no web server
