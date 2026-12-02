@@ -4,6 +4,7 @@ from datetime import timedelta
 from flask import Flask
 
 from app.db.database import init_app as init_db
+from app.models.attachment import Attachment
 from app.routes.attachments import attachments_bp
 from app.routes.auth import auth_bp
 from app.routes.comments import comments_bp
@@ -36,8 +37,9 @@ def create_app():
     app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=2)
     app.config["SESSION_REFRESH_EACH_REQUEST"] = True
 
-    # The max size of the uploadable files
-    app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
+    # The max size of a whole request: all the files of an incident plus 1 MB for the rest of the form.
+    # Flask cuts bigger requests before reading them. The limit of EACH file is checked in the service.
+    app.config["MAX_CONTENT_LENGTH"] = Attachment.MAX_ATTACHMENTS * Attachment.MAX_FILE_SIZE + 1024 * 1024
 
     # Opens one database connection per request and closes it when the request ends.
     init_db(app)
