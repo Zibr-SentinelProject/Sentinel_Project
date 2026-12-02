@@ -2,7 +2,8 @@ from functools import wraps
 from urllib.parse import urlparse
 from uuid import UUID
 
-from flask import Blueprint, flash, redirect, render_template, request, session
+from flask import Blueprint, current_app, flash, redirect, render_template, request, session
+from pymysql import MySQLError
 from werkzeug.exceptions import RequestEntityTooLarge
 
 from app.services.authorization import AccessDeniedError, require
@@ -116,6 +117,21 @@ def register_error_handlers(app):
     def not_found(error):
         """Something does not exist (LookupError): the same 404 page as a denied incident, never a redirect."""
         return render_template("error.html", status=404, message="Not found"), 404
+
+    @app.errorhandler(MySQLError)
+    def database_failed(error):
+        """The database failed (login, register, comments...): a generic page for the user.
+
+        The detail (SQL error code and message) is only written in the server log, never on the page.
+        Handling it here also means the debug page of Flask (which shows the code) does not appear for it.
+        """
+        current_app.logger.error("Database error on %s %s", request.method, request.path, exc_info=error)
+        return render_template("error.html", status=500, message="Something went wrong. Please try again later."), 500
+
+    @app.errorhandler(500)
+    def server_failed(error):
+        """Any other unexpected error: the same generic page. Flask already logged the detail."""
+        return render_template("error.html", status=500, message="Something went wrong. Please try again later."), 500
 
     @app.errorhandler(ValueError)
     def bad_request(error):

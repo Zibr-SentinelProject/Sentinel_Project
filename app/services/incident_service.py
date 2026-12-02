@@ -9,6 +9,7 @@ from app.services.authorization import (
     ASSIGN_INCIDENT,
     BE_ASSIGNEE,
     CLOSE_INCIDENT,
+    EDIT_INCIDENT,
     LIST_ALL_INCIDENTS,
     LIST_INCIDENTS,
     VIEW_INCIDENT,
@@ -177,6 +178,27 @@ class IncidentService:
             raise ValueError("This user cannot be assigned incidents")
         incident.assign(analyst_id)
         return self.incident_repo.update(incident.id, incident)
+
+    def edit_incident(self, user: User, incident_id: UUID, title: str, description: str, severity: str):
+        """The creator and the assigned analyst can change the title, the description and the severity.
+
+        The permission is checked first (404 if the user cannot edit it), and only then the values.
+        Everything comes from the browser, so the severity is checked here and the rest in Incident.edit.
+
+        Raises:
+            AccessDeniedError: If the user cannot edit this incident (also when it is closed)
+            LookupError: If the incident does not exist
+            ValueError: If a value is not valid
+        """
+        incident = self.get_incident(user, incident_id, EDIT_INCIDENT)
+
+        try:
+            severity_id = int(severity)
+        except (TypeError, ValueError):
+            raise ValueError("Invalid severity") from None
+
+        incident.edit(title, description, severity_id)
+        return self.incident_repo.update_details(incident.id, incident)
 
     def close_incident(self, user: User, incident_id: UUID):
         """Only the assigned analyst can close the ticket."""

@@ -315,6 +315,27 @@ class IncidentRepository (RepositoryABC):
             self.db_connection.rollback()
             raise
 
+    def update_details(self, id: UUID, incident: Incident):
+        """Saves the title, the description and the severity of an incident (the rest does not change).
+
+        Args:
+            id (UUID): The UUID of the incident to update
+            incident (Incident): The incident with the new values
+
+        Returns:
+            incident (Incident): The incident updated
+        """
+        query = "UPDATE incident SET title = %s, description = %s, severity_id = %s WHERE id = %s"
+        try:
+            with self.db_connection.cursor() as cursor:
+                cursor.execute(query, (incident.title, incident.description, incident.severity, id))
+            self.db_connection.commit()
+            return incident
+        except MySQLError:
+            logger.exception("Error editing incident")
+            self.db_connection.rollback()
+            raise
+
     def delete(self, id: UUID):
         """Deletes an incident.
 

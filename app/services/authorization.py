@@ -13,6 +13,7 @@ DOWNLOAD_ATTACHMENT = "download_attachment"
 COMMENT_INCIDENT = "comment_incident"
 ASSIGN_INCIDENT = "assign_incident"
 CLOSE_INCIDENT = "close_incident"
+EDIT_INCIDENT = "edit_incident"
 MANAGE_USERS = "manage_users"
 
 
@@ -62,6 +63,9 @@ def authorize(user, action: str, incident=None) -> bool:
         return bool(user.handle_incidents() and (incident.analyst_id is None or is_assigned))
     if action == CLOSE_INCIDENT:
         return is_assigned
+    if action == EDIT_INCIDENT:
+        # The creator and the assigned analyst can edit it; nobody can once it is closed (it stays as a record).
+        return (is_creator or is_assigned) and not incident.is_closed()
 
     # Unknown action: deny. Keep this as the last line.
     return False

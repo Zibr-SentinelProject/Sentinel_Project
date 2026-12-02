@@ -3,6 +3,11 @@ import uuid
 
 from app.models.attachment import Attachment
 
+# Limits of the incident table (see init.sql): title is VARCHAR(200). The description limit is ours.
+MAX_TITLE_LENGTH = 200
+MAX_DESCRIPTION_LENGTH = 10000
+
+
 class Incident:
     """A security incident reported by a user. It has a severity, a state and, optionally, an analyst."""
 
@@ -102,6 +107,39 @@ class Incident:
     def state_name(self) -> str:
         """The state as text (OPEN, PENDING or CLOSED), to show it to the user."""
         return {self.OPEN: "OPEN", self.PENDING: "PENDING", self.CLOSED: "CLOSED"}[self.state]
+
+    def edit(self, title: str, description: str, severity: int):
+        """Changes the title, the description and the severity. Nothing changes if one of them is not valid.
+
+        Args:
+            title (str): The new title (not empty, at most MAX_TITLE_LENGTH characters)
+            description (str): The new description (not empty, at most MAX_DESCRIPTION_LENGTH characters)
+            severity (int): LOW, MEDIUM, HIGH or CRITICAL
+
+        Raises:
+            ValueError: If the incident is closed, or if a value is not valid
+        """
+        if self.is_closed():
+            raise ValueError("A closed incident cannot be edited")
+
+        clean_title = (title or "").strip()
+        clean_description = (description or "").strip()
+
+        if not clean_title:
+            raise ValueError("The title is required")
+        if len(clean_title) > MAX_TITLE_LENGTH:
+            raise ValueError(f"The title must be at most {MAX_TITLE_LENGTH} characters")
+        if not clean_description:
+            raise ValueError("The description is required")
+        if len(clean_description) > MAX_DESCRIPTION_LENGTH:
+            raise ValueError(f"The description must be at most {MAX_DESCRIPTION_LENGTH} characters")
+        if severity not in (self.LOW, self.MEDIUM, self.HIGH, self.CRITICAL):
+            raise ValueError("Invalid severity")
+
+        # Only when everything is valid, so a failed edit never leaves the incident half changed.
+        self.title = clean_title
+        self.description = clean_description
+        self._severity = severity
 
     def assign(self, analyst_id: uuid.UUID):
         """Assigns the incident to an analyst. An OPEN incident becomes PENDING.

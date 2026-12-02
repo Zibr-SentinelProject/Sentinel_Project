@@ -8,6 +8,7 @@ from app.services.authorization import (
     ASSIGN_INCIDENT,
     CLOSE_INCIDENT,
     COMMENT_INCIDENT,
+    EDIT_INCIDENT,
     MANAGE_USERS,
     authorize,
 )
@@ -126,10 +127,50 @@ def incident_detail(incident_id):
     can_comment = authorize(user, COMMENT_INCIDENT, incident)
     can_assign = authorize(user, ASSIGN_INCIDENT, incident)
     can_close = authorize(user, CLOSE_INCIDENT, incident)
+    can_edit = authorize(user, EDIT_INCIDENT, incident)
     # Only who can assign needs the list of users that can receive it.
     analysts = get_user_service().list_assignable_users() if can_assign else []
     return render_template("incident.html", user=user, incident=incident, comments=comments, analysts=analysts,
-                           can_comment=can_comment, can_assign=can_assign, can_close=can_close)
+                           can_comment=can_comment, can_assign=can_assign, can_close=can_close,
+                           can_edit=can_edit)
+
+
+@incidents_bp.get("/incidents/<uuid:incident_id>/edit")
+def edit_incident_page(incident_id):
+    """Shows the form to edit an incident. Only who can edit it gets it (the others get a 404).
+
+    Args:
+        incident_id (UUID): The incident, taken from the url
+    """
+    user = current_user()
+    if user is None:
+        return redirect("/login")
+
+    service = get_incident_service()
+    incident = service.get_incident(user, incident_id, EDIT_INCIDENT)
+    return render_template("edit_incident.html", user=user, incident=incident)
+
+
+@incidents_bp.post("/incidents/<uuid:incident_id>/edit")
+def edit_incident(incident_id):
+    """Saves the new title, description and severity, then goes back to the incident.
+
+    The permission is checked again here (the service does it), not only when the form is shown.
+    If a value is not valid, the error is shown and the user goes back to the form.
+
+    Args:
+        incident_id (UUID): The incident, taken from the url
+    """
+    user = current_user()
+    if user is None:
+        return redirect("/login")
+
+    title = request.form.get("title", "")
+    description = request.form.get("description", "")
+    severity = request.form.get("severity", "")
+    service = get_incident_service()
+    service.edit_incident(user, incident_id, title, description, severity)
+    return redirect(f"/incidents/{incident_id}")
 
 
 @incidents_bp.post("/incidents/<uuid:incident_id>/assign")
