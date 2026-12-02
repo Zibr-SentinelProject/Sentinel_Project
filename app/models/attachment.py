@@ -19,7 +19,7 @@ class Attachment():
 
     def __init__(self, incident_id: UUID, filename: str, filetype: str, filesize: int, id: UUID = None,
                  stored_name: str = None, uploader_id: UUID = None, uploaded_at: datetime = None,
-                 uploader_name: str = None):
+                 uploader_name: str = None, file_info: str = None):
         """Creates an attachment.
 
         Args:
@@ -34,6 +34,8 @@ class Attachment():
             uploaded_at (datetime, optional): When it was uploaded. Defaults to now.
             uploader_name (str, optional): The name of the uploader, only filled when reading from the
                 database. Defaults to None.
+            file_info (str, optional): What the `file` program says about the saved file
+                (see app/utils/file_info.py). It is text taken from the file: never trusted. Defaults to None.
 
         Raises:
             ValueError: If the file name is empty, does not fit in the database or has invisible characters
@@ -51,6 +53,7 @@ class Attachment():
         self.uploader_id = uploader_id
         self.uploaded_at = uploaded_at or datetime.today().replace(microsecond=0)
         self.uploader_name = uploader_name
+        self.file_info = file_info
         if stored_name is None:
             # PHASE3: Name of the file inside PATHFILE: only the random id, without any extension.
             # Nothing typed by the user reaches the disk, and without an extension no web server

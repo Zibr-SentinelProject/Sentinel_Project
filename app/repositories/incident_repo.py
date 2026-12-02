@@ -98,10 +98,10 @@ class IncidentRepository (RepositoryABC):
                 for attachment in incident.attachments:
                     cursor.execute(
                         "INSERT INTO attachment (id, incident_id, filename, filetype, filesize, stored_name, "
-                        "uploader_id, uploaded_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                        "file_info, uploader_id, uploaded_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
                         (attachment.id, incident.id, attachment.filename,
                          attachment.filetype, attachment.filesize, attachment.stored_name,
-                         attachment.uploader_id, attachment.uploaded_at),
+                         attachment.file_info, attachment.uploader_id, attachment.uploaded_at),
                     )
             self.db_connection.commit()
             return incident
@@ -249,7 +249,7 @@ class IncidentRepository (RepositoryABC):
         """
         query = (
             "SELECT a.id, a.incident_id, a.filename, a.filetype, a.filesize, a.stored_name, "
-            "a.uploader_id, a.uploaded_at, u.name AS uploader_name "
+            "a.file_info, a.uploader_id, a.uploaded_at, u.name AS uploader_name "
             "FROM attachment a INNER JOIN user u ON u.id = a.uploader_id "
             "WHERE a.incident_id = %s ORDER BY a.uploaded_at, a.filename"
         )
@@ -269,7 +269,7 @@ class IncidentRepository (RepositoryABC):
         """
         query = (
             "SELECT a.id, a.incident_id, a.filename, a.filetype, a.filesize, a.stored_name, "
-            "a.uploader_id, a.uploaded_at, u.name AS uploader_name "
+            "a.file_info, a.uploader_id, a.uploaded_at, u.name AS uploader_name "
             "FROM attachment a INNER JOIN user u ON u.id = a.uploader_id "
             "WHERE a.id = %s"
         )
@@ -292,6 +292,7 @@ class IncidentRepository (RepositoryABC):
             uploader_id=UUID(str(row["uploader_id"])),
             uploaded_at=row["uploaded_at"],
             uploader_name=row["uploader_name"],
+            file_info=row["file_info"],
         )
 
     def get_by_user(self, user_id: UUID):

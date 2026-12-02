@@ -5,6 +5,7 @@ from uuid import UUID
 from app.models.attachment import Attachment
 from app.models.incident import Incident
 from app.models.user import User
+from app.utils.file_info import describe_file
 from app.utils.security import ALLOWED_TYPES, validate_attachment
 from app.services.authorization import (
     ASSIGN_INCIDENT,
@@ -61,6 +62,8 @@ class IncidentService:
             for attachment, (_, content) in zip(incident.attachments, files):
                 attachment.save_file(content)
                 saved.append(attachment)
+                # Only after saving: `file` reads it from its internal path.
+                attachment.file_info = describe_file(attachment)
             return self.incident_repo.create(incident)
         except Exception:
             # If something could not be saved, we don't leave any file orphaned.

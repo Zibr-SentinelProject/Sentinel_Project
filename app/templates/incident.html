@@ -35,7 +35,7 @@
             {% if incident.attachments %}
             <table class="table">
               <thead>
-                <tr><th>Name</th><th>Size</th><th>Type</th><th>Uploaded by</th><th>Date</th></tr>
+                <tr><th>Name</th><th>Size</th><th>Type</th><th>File info</th><th>Uploaded by</th><th>Date</th></tr>
               </thead>
               <tbody>
                 {% for attachment in incident.attachments %}
@@ -43,6 +43,8 @@
                   <td><a href="/attachments/{{ attachment.id }}">{{ attachment.filename }}</a></td>
                   <td>{{ attachment.size_text }}</td>
                   <td>{{ attachment.filetype }}</td>
+                  {# Text taken from the file: Jinja escapes it. Never add the safe filter here. #}
+                  <td>{{ attachment.file_info or 'Not available' }}</td>
                   <td>{{ attachment.uploader_name }}</td>
                   <td>{{ attachment.uploaded_at }}</td>
                 </tr>
