@@ -2,6 +2,7 @@ from uuid import UUID
 
 from flask import Blueprint, make_response, redirect, render_template, request
 
+from app.repositories.abc_repo import RepositoryError
 from app.routes.common import current_user
 from app.services.authorization import (
     ASSIGN_INCIDENT,
@@ -31,7 +32,7 @@ def list_incidents():
     sort (date, severity or title) and dir (ASC or DESC).
 
     Analysts see all of them and employees only their own. The service checks every value,
-    so the route passes them as they come. The severity chosen is saved in a cookie as the default filter.
+    so the route passes them as they come. If the database fails, the list is shown empty. The severity chosen is saved in a cookie as the default filter.
     If the user is not logged in, it goes to the login.
     """
     user = current_user()
@@ -48,10 +49,14 @@ def list_incidents():
     direction = request.args.get("dir", "").upper()
     service = get_incident_service()
 
-    incidents = service.list_incidents(
-        user, text=text, severity=severity, state=state,
-        date_from=date_from, date_to=date_to, sort=sort, direction=direction,
-    )
+    try:
+        incidents = service.list_incidents(
+            user, text=text, severity=severity, state=state,
+            date_from=date_from, date_to=date_to, sort=sort, direction=direction,
+        )
+    except RepositoryError:
+        # The repository already wrote the detail in the log. The user only sees an empty list.
+        incidents = []
     response = make_response(render_template("incidents.html", user=user, incidents=incidents, text=text,
                                              severity=severity, state=state, date_from=date_from,
                                              date_to=date_to, sort=sort, direction=direction,

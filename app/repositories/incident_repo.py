@@ -205,9 +205,9 @@ class IncidentRepository (RepositoryABC):
                 cursor.execute(query, tuple(params))
                 results = cursor.fetchall()
         except MySQLError:
-            # The detail (query, server message) stays in the log; the user only gets a generic message.
+            # The detail (query, server message) stays in the log; the caller only gets a generic error.
             logger.exception("Error searching incidents")
-            raise RepositoryError("The incidents could not be loaded. Please try again later.")
+            raise RepositoryError("The incidents could not be loaded")
         return [self._row_to_incident(result) for result in results]
 
     def get_by_id(self, incident_id: UUID):
