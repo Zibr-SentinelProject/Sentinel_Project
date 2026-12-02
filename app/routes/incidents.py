@@ -32,7 +32,8 @@ def list_incidents():
     sort (date, severity or title) and dir (ASC or DESC).
 
     Analysts see all of them and employees only their own. The service checks every value,
-    so the route passes them as they come. If the database fails, the list is shown empty. The severity chosen is saved in a cookie as the default filter.
+    so the route passes them as they come. If the database fails, the list is shown empty.
+    The severity chosen is saved in a cookie as the default filter.
     If the user is not logged in, it goes to the login.
     """
     user = current_user()
