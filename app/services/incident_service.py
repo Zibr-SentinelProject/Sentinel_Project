@@ -32,13 +32,14 @@ class IncidentService:
         self.incident_repo = incident_repo
         self.user_service = user_service
 
-    def create_incident(self, user: User, title: str, description: str, severity: int, source_url: str = None,
+    def create_incident(self, user: User, title: str, description: str, severity, source_url: str = None,
                         filename: str = None, content: bytes = None):
         """Any logged-in user can create it; it is registered under their name as the creator.
         If it has a source link, the server visits it to store the page title.
         If it comes with a file, it is checked first and only then saved together with the ticket
         (the only moment a file can be attached). Its type comes from the check, never from the browser."""
-        incident = Incident(user.id, title, description, severity)
+        severity_id = self._parse_severity(severity)
+        incident = Incident(user.id, title, description, severity_id)
         if source_url:
             incident.source_url = source_url
             incident.source_title = fetch_page_title(source_url)
@@ -106,6 +107,26 @@ class IncidentService:
     ALLOWED_STATES = (Incident.OPEN, Incident.PENDING, Incident.CLOSED)
     # Marker for a filter that was sent but is not valid (different from None, which is "not sent").
     INVALID = object()
+
+    def _parse_severity(self, value) -> int:
+        """Turns the severity that comes from a form into an id, only if it is one of the allowed ones.
+
+        Args:
+            value: The severity as it comes from the browser (text, usually "1" to "4")
+
+        Raises:
+            ValueError: "Invalid severity" if it is missing, not a number or not allowed
+
+        Returns:
+            int: The severity id
+        """
+        try:
+            severity_id = int(value)
+        except (TypeError, ValueError):
+            raise ValueError("Invalid severity") from None
+        if severity_id not in self.ALLOWED_SEVERITIES:
+            raise ValueError("Invalid severity")
+        return severity_id
 
     def _parse_choice(self, value: str, allowed: tuple):
         """Turns a filter of the url into an id, only if it is one of the allowed ones.
@@ -192,11 +213,7 @@ class IncidentService:
         """
         incident = self.get_incident(user, incident_id, EDIT_INCIDENT)
 
-        try:
-            severity_id = int(severity)
-        except (TypeError, ValueError):
-            raise ValueError("Invalid severity") from None
-
+        severity_id = self._parse_severity(severity)
         incident.edit(title, description, severity_id)
         return self.incident_repo.update_details(incident.id, incident)
 

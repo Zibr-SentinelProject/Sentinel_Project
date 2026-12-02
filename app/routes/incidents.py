@@ -93,7 +93,7 @@ def create_incident():
 
     title = request.form.get("title")
     description = request.form.get("description")
-    severity = int(request.form.get("severity"))
+    severity = request.form.get("severity", "")
     source_url = request.form.get("source_url")
     service = get_incident_service()
 
