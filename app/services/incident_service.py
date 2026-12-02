@@ -1,3 +1,4 @@
+from datetime import datetime
 from uuid import UUID
 
 from app.models.attachment import Attachment
@@ -55,24 +56,84 @@ class IncidentService:
                 incident.attachment.remove_file()
             raise
 
-    def list_incidents(self, user: User, title: str = None, severity: int = None, state: int = None):
+    def list_incidents(self, user: User, text: str = None, severity: str = None, state: str = None,
+                       date_from: str = None, date_to: str = None, sort: str = None, direction: str = None):
         """Who can see every ticket gets all of them; the rest only the ones they created.
-        Filters by title, severity and state.
 
-        The scope is chosen in the query, so the tickets of other people are never loaded.
+        The filters come from the url, so they are text and cannot be trusted. Each one is checked here:
+        severity and state against the allowed ids, the dates against the format YYYY-MM-DD.
+        If a filter is not valid, nothing can match it, so the answer is an empty list (no error).
+        The sort and the direction are checked by the repository, which falls back to its defaults.
+
+        Args:
+            user (User): The user who asks
+            text (str, optional): Text searched in the title and in the description
+            severity (str, optional): The severity id, as it comes from the url
+            state (str, optional): The state id, as it comes from the url
+            date_from (str, optional): Opened on this day or later (YYYY-MM-DD)
+            date_to (str, optional): Opened on this day or earlier (YYYY-MM-DD)
+            sort (str, optional): date, severity or title
+            direction (str, optional): ASC or DESC
+
+        Returns:
+            incidents (List): The incidents found, or [] if a filter is not valid
         """
         require(user, LIST_INCIDENTS)
-        if authorize(user, LIST_ALL_INCIDENTS):
-            incidents = self.incident_repo.get_all()
-        else:
-            incidents = self.incident_repo.get_by_user(user.id)
-        if title:
-            incidents = [incident for incident in incidents if title.lower() in incident.title.lower()]
-        if severity is not None:
-            incidents = [incident for incident in incidents if incident.severity == severity]
-        if state is not None:
-            incidents = [incident for incident in incidents if incident.state == state]
-        return incidents
+
+        # The scope is chosen in the query, so the tickets of other people are never loaded.
+        user_id = None
+        if not authorize(user, LIST_ALL_INCIDENTS):
+            user_id = user.id
+
+        severity_id = self._parse_choice(severity, self.ALLOWED_SEVERITIES)
+        state_id = self._parse_choice(state, self.ALLOWED_STATES)
+        start_date = self._parse_date(date_from)
+        end_date = self._parse_date(date_to)
+
+        # None means "no filter"; INVALID means "the user sent something that cannot match".
+        parsed = [severity_id, state_id, start_date, end_date]
+        if self.INVALID in parsed:
+            return []
+
+        return self.incident_repo.search(
+            user_id=user_id, text=text or None, severity=severity_id, state=state_id,
+            date_from=start_date, date_to=end_date, sort=sort, direction=direction,
+        )
+
+    # Values the url may send. They are the ids of the con_severity and con_state tables.
+    ALLOWED_SEVERITIES = (Incident.LOW, Incident.MEDIUM, Incident.HIGH, Incident.CRITICAL)
+    ALLOWED_STATES = (Incident.OPEN, Incident.PENDING, Incident.CLOSED)
+    # Marker for a filter that was sent but is not valid (different from None, which is "not sent").
+    INVALID = object()
+
+    def _parse_choice(self, value: str, allowed: tuple):
+        """Turns a filter of the url into an id, only if it is one of the allowed ones.
+
+        Returns:
+            None if the filter was not sent, the id if it is allowed, INVALID otherwise
+        """
+        if not value:
+            return None
+        try:
+            number = int(value)
+        except ValueError:
+            return self.INVALID
+        if number not in allowed:
+            return self.INVALID
+        return number
+
+    def _parse_date(self, value: str):
+        """Turns a date of the url (YYYY-MM-DD) into a date.
+
+        Returns:
+            None if the date was not sent, the date if the format is right, INVALID otherwise
+        """
+        if not value:
+            return None
+        try:
+            return datetime.strptime(value, "%Y-%m-%d").date()
+        except ValueError:
+            return self.INVALID
 
     def get_incident(self, user: User, incident_id: UUID, action: str = VIEW_INCIDENT):
         """The only way to load an incident for a user: it loads it and checks that the user can do the action.

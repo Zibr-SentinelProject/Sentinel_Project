@@ -1,6 +1,10 @@
 from abc import ABC, abstractmethod
 
 
+class RepositoryError(Exception):
+    """A database operation failed. The message is safe to show to the user; the detail goes to the log."""
+
+
 class RepositoryABC(ABC):
     """Base class for all repositories. Defines the methods every repository must have."""
 

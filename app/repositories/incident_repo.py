@@ -1,11 +1,40 @@
+import logging
+from datetime import timedelta
 from uuid import UUID
 
 from pymysql import MySQLError
 from pymysql.cursors import DictCursor
 
-from app.repositories.abc_repo import RepositoryABC
+from app.repositories.abc_repo import RepositoryABC, RepositoryError
 from app.models.attachment import Attachment
 from app.models.incident import Incident
+
+logger = logging.getLogger(__name__)
+
+# Whitelists for ORDER BY. The browser sends the key (left); only the column (right) reaches the SQL.
+SORT_COLUMNS = {"date": "i.open_date", "severity": "i.severity_id", "title": "i.title"}
+SORT_DIRECTIONS = ("ASC", "DESC")
+DEFAULT_SORT = "date"
+DEFAULT_DIRECTION = "DESC"
+
+# Escape character for LIKE. It is not a backslash, because MariaDB also treats it as an escape in strings.
+LIKE_ESCAPE = "!"
+
+
+def escape_like(text: str) -> str:
+    """Makes the characters that have a meaning in LIKE (! % _) be searched as plain text.
+
+    Args:
+        text (str): What the user typed
+
+    Returns:
+        str: The same text, with each special character preceded by the escape character
+    """
+    escaped = text.replace(LIKE_ESCAPE, LIKE_ESCAPE + LIKE_ESCAPE)
+    escaped = escaped.replace("%", LIKE_ESCAPE + "%")
+    escaped = escaped.replace("_", LIKE_ESCAPE + "_")
+    return escaped
+
 
 class IncidentRepository (RepositoryABC):
     """Saves and reads the incidents (and their attachment) in the database.
@@ -104,6 +133,82 @@ class IncidentRepository (RepositoryABC):
             one_incident = self._row_to_incident(result)
             incidents.append(one_incident)
         return incidents
+
+    def search(self, user_id: UUID = None, text: str = None, severity: int = None, state: int = None,
+               date_from=None, date_to=None, sort: str = DEFAULT_SORT, direction: str = DEFAULT_DIRECTION):
+        """Gets the incidents that match every filter given. A filter that is None is not applied.
+
+        Every value goes in as a parameter (%s). The only pieces of text that are part of the SQL are
+        the column and the direction of the ORDER BY, and they come from the whitelists above.
+
+        Args:
+            user_id (UUID, optional): Only the incidents created by this user
+            text (str, optional): Text searched in the title and in the description
+            severity (int, optional): The severity id
+            state (int, optional): The state id
+            date_from (date, optional): Opened on this day or later
+            date_to (date, optional): Opened on this day or earlier
+            sort (str, optional): date, severity or title. Anything else becomes date.
+            direction (str, optional): ASC or DESC. Anything else becomes DESC.
+
+        Raises:
+            RepositoryError: If the query fails (the detail is only written in the log)
+
+        Returns:
+            incidents (List): The incidents found
+        """
+        conditions = []
+        params = []
+
+        if user_id is not None:
+            conditions.append("i.user_id = %s")
+            params.append(user_id)
+        if text:
+            pattern = "%" + escape_like(text) + "%"
+            conditions.append(
+                f"(i.title LIKE %s ESCAPE '{LIKE_ESCAPE}' OR i.description LIKE %s ESCAPE '{LIKE_ESCAPE}')"
+            )
+            params.append(pattern)
+            params.append(pattern)
+        if severity is not None:
+            conditions.append("i.severity_id = %s")
+            params.append(severity)
+        if state is not None:
+            conditions.append("i.state_id = %s")
+            params.append(state)
+        if date_from is not None:
+            conditions.append("i.open_date >= %s")
+            params.append(date_from)
+        if date_to is not None:
+            # open_date has a time, so "up to that day" means "before the start of the next day".
+            conditions.append("i.open_date < %s")
+            params.append(date_to + timedelta(days=1))
+
+        sort_column = SORT_COLUMNS.get(sort, SORT_COLUMNS[DEFAULT_SORT])
+        sort_direction = direction if direction in SORT_DIRECTIONS else DEFAULT_DIRECTION
+
+        query = (
+            "SELECT i.id, i.user_id, i.analyst_id, i.title, i.description, i.severity_id, s.name AS severity_name, "
+            "i.state_id, st.name AS state_name, i.open_date, i.close_date, u.name AS user_name, "
+            "u.email AS user_email, a.name AS analyst_name, a.email AS analyst_email, "
+            "i.source_url, i.source_title "
+            "FROM incident i INNER JOIN user u ON u.id = i.user_id LEFT JOIN user a ON a.id = i.analyst_id "
+            "INNER JOIN con_severity s ON s.id = i.severity_id INNER JOIN con_state st ON st.id = i.state_id"
+        )
+        if conditions:
+            query += " WHERE " + " AND ".join(conditions)
+        # Same order every time for equal values, so the list does not jump between requests.
+        query += f" ORDER BY {sort_column} {sort_direction}, i.id"
+
+        try:
+            with self.db_connection.cursor(DictCursor) as cursor:
+                cursor.execute(query, tuple(params))
+                results = cursor.fetchall()
+        except MySQLError:
+            # The detail (query, server message) stays in the log; the user only gets a generic message.
+            logger.exception("Error searching incidents")
+            raise RepositoryError("The incidents could not be loaded. Please try again later.")
+        return [self._row_to_incident(result) for result in results]
 
     def get_by_id(self, incident_id: UUID):
         """Gets one incident by its UUID, with its attachment.
