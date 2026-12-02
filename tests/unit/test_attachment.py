@@ -38,3 +38,30 @@ def test_changing_the_folder_changes_the_path_of_every_attachment(monkeypatch):
     monkeypatch.setattr(Attachment, "PATHFILE", Path("otra_carpeta"))
 
     assert attachment.path == Path("otra_carpeta") / "abc.png"
+
+
+@pytest.mark.parametrize("sent, shown", [
+    ("../../etc/passwd", "passwd"),
+    ("C:\\Users\\ana\\foto.png", "foto.png"),
+    ("/var/www/x.txt", "x.txt"),
+    ("  informe.pdf  ", "informe.pdf"),
+], ids=["parent_folders", "windows_path", "absolute_path", "spaces"])
+def test_the_folders_are_removed_from_the_name_to_show(sent, shown):
+    attachment = Attachment(uuid.uuid4(), sent, "text/plain", 1)
+
+    assert attachment.filename == shown
+    # The name never takes part in the path on disk.
+    assert attachment.path == Attachment.folder() / str(attachment.id)
+
+
+@pytest.mark.parametrize("filename", ["..", ".", "folder/", "../.."])
+def test_a_name_that_is_only_folders_is_rejected(filename):
+    with pytest.raises(ValueError):
+        Attachment(uuid.uuid4(), filename, "text/plain", 1)
+
+
+@pytest.mark.parametrize("size, text", [
+    (0, "0 B"), (1023, "1023 B"), (1024, "1.0 KB"), (1536, "1.5 KB"), (5 * 1024 * 1024, "5.0 MB"),
+])
+def test_the_size_is_written_for_people(size, text):
+    assert Attachment(uuid.uuid4(), "a.txt", "text/plain", size).size_text == text

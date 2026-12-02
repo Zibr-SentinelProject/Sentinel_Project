@@ -63,10 +63,10 @@ def test_create_a_ticket_and_see_it_in_the_list_and_the_detail(client, login, in
 def test_the_attachment_is_saved_with_the_ticket_and_can_be_downloaded(client, login, incidents):
     login(ANA)
 
-    incident = create_incident(client, incidents, file=(BytesIO(PDF), "informe.pdf"))
+    incident = create_incident(client, incidents, files=(BytesIO(PDF), "informe.pdf"))
 
     assert "informe.pdf" in client.get(f"/incidents/{incident.id}").text
-    assert client.get(f"/incidents/{incident.id}/attachment").data == PDF
+    assert client.get(f"/attachments/{incident.attachments[0].id}").data == PDF
 
 
 def test_a_comment_appears_in_the_detail(client, login, incidents):
@@ -200,13 +200,13 @@ def test_a_missing_incident_and_a_forbidden_one_look_exactly_the_same(client, lo
 
 def test_every_incident_route_answers_404_to_someone_who_may_not_use_it(client, login, incidents, users):
     login(ANA)
-    incident = create_incident(client, incidents, file=(BytesIO(PDF), "informe.pdf"))
+    incident = create_incident(client, incidents, files=(BytesIO(PDF), "informe.pdf"))
     client.post("/logout")
     login(EVA)
     eva = users.get_by_email(EVA)
 
     responses = [
-        client.get(f"/incidents/{incident.id}/attachment"),
+        client.get(f"/attachments/{incident.attachments[0].id}"),
         client.post(f"/incidents/{incident.id}/comments", data={"content": "hola"}),
         client.post(f"/incidents/{incident.id}/assign", data={"analyst_id": str(eva.id)}),
         client.post(f"/incidents/{incident.id}/close"),
@@ -355,3 +355,102 @@ def test_creating_with_an_invalid_severity_shows_an_error_and_creates_nothing(cl
                            data={"title": "t", "description": "d"}, follow_redirects=True)
     assert "Invalid severity" in response.text
     assert incidents.incidents == []
+
+
+def test_several_files_are_uploaded_listed_and_downloaded_one_by_one(client, login, incidents):
+    login(ANA)
+    incident = create_incident(client, incidents, files=[(BytesIO(PDF), "informe.pdf"),
+                                                         (BytesIO(b"linea 1"), "../../app.log")])
+
+    page = client.get(f"/incidents/{incident.id}").text
+    assert [item.filename for item in incident.attachments] == ["informe.pdf", "app.log"]
+    for attachment, content in zip(incident.attachments, (PDF, b"linea 1")):
+        assert f"/attachments/{attachment.id}" in page
+        response = client.get(f"/attachments/{attachment.id}")
+        assert response.data == content
+        assert response.headers["Content-Type"] == "application/octet-stream"
+        assert response.headers["X-Content-Type-Options"] == "nosniff"
+        assert response.headers["Content-Disposition"].startswith("attachment")
+
+
+def test_a_bad_file_shows_which_one_failed_and_creates_nothing(client, login, incidents):
+    login(ANA)
+
+    response = client.post("/incidents/new", content_type="multipart/form-data", follow_redirects=True,
+                           data={"title": "t", "description": "d", "severity": "1",
+                                 "files": [(BytesIO(PDF), "bueno.pdf"), (BytesIO(b"<html>"), "falso.png")]})
+
+    assert "falso.png" in response.text
+    assert "does not match the extension" in response.text
+    assert incidents.incidents == []
+
+
+def test_an_empty_file_field_creates_the_incident_without_files(client, login, incidents):
+    login(ANA)
+
+    incident = create_incident(client, incidents, files=(BytesIO(b""), ""))
+
+    assert incident.attachments == []
+
+
+def test_a_request_bigger_than_the_total_limit_is_cut(client, login, incidents):
+    login(ANA)
+    too_much = b"a" * (26 * 1024 * 1024 + 1)
+
+    response = client.post("/incidents/new", content_type="multipart/form-data", follow_redirects=True,
+                           data={"title": "t", "description": "d", "severity": "1",
+                                 "files": (BytesIO(too_much), "enorme.txt")})
+
+    assert "The upload is too large" in response.text
+    assert incidents.incidents == []
+
+
+def test_a_file_id_that_does_not_exist_is_a_404(client, login):
+    login(ANA)
+
+    assert client.get("/attachments/00000000-0000-0000-0000-000000000000").status_code == 404
+
+
+def test_the_detail_lists_name_size_type_uploader_date_and_link(client, login, incidents):
+    login(ANA)
+    incident = create_incident(client, incidents, files=(BytesIO(PDF), "informe.pdf"))
+    attachment = incident.attachments[0]
+
+    page = client.get(f"/incidents/{incident.id}").text
+    table = page[page.index("<h2>Attachments</h2>"):page.index("</table>")]
+
+    for expected in (f'href="/attachments/{attachment.id}"', "informe.pdf", f"{len(PDF)} B", "application/pdf",
+                     "<td>Ana</td>", str(attachment.uploaded_at)):
+        assert expected in table
+
+
+def test_a_file_name_with_html_is_shown_as_text(client, login, incidents):
+    login(ANA)
+    incident = create_incident(client, incidents, files=(BytesIO(PDF), "<img src=x onerror=alert(1)>.pdf"))
+
+    page = client.get(f"/incidents/{incident.id}").text
+
+    assert "<img src=x" not in page
+    assert "&lt;img src=x" in page
+
+
+def test_the_file_info_is_shown_escaped(client, login, incidents, monkeypatch):
+    monkeypatch.setattr("app.services.incident_service.describe_file",
+                        lambda attachment: "PDF <script>alert(1)</script>")
+    login(ANA)
+    incident = create_incident(client, incidents, files=(BytesIO(PDF), "informe.pdf"))
+
+    page = client.get(f"/incidents/{incident.id}").text
+
+    assert "<script>alert(1)</script>" not in page
+    assert "PDF &lt;script&gt;alert(1)&lt;/script&gt;" in page
+
+
+def test_the_upload_works_when_the_file_program_is_not_installed(client, login, incidents, monkeypatch):
+    monkeypatch.setattr("app.utils.file_info.FILE_PROGRAM", "program-that-does-not-exist")
+    login(ANA)
+
+    incident = create_incident(client, incidents, files=(BytesIO(PDF), "informe.pdf"))
+
+    assert incident.attachments[0].file_info == "Not available"
+    assert "Not available" in client.get(f"/incidents/{incident.id}").text

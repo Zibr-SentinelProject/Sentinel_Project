@@ -72,6 +72,10 @@ class FakeIncidentRepo:
         incident = next((item for item in self.incidents if item.id == incident_id), None)
         return self._with_names(incident) if incident else None
 
+    def get_attachment(self, attachment_id):
+        every_file = (file for incident in self.incidents for file in incident.attachments)
+        return next((file for file in every_file if file.id == attachment_id), None)
+
     def update(self, incident_id, incident):
         return incident
 
@@ -84,6 +88,8 @@ class FakeIncidentRepo:
         incident.user_name = self.users.get_by_id(incident.user_id).name
         analyst = self.users.get_by_id(incident.analyst_id) if incident.analyst_id else None
         incident.analyst_name = analyst.name if analyst else None
+        for attachment in incident.attachments:
+            attachment.uploader_name = self.users.get_by_id(attachment.uploader_id).name
         return incident
 
 
