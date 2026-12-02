@@ -32,11 +32,26 @@
 
           <section class="card">
             <h2>Attachments</h2>
-            {% for attachment in incident.attachments %}
-            <p><a href="/attachments/{{ attachment.id }}">{{ attachment.filename }}</a></p>
+            {% if incident.attachments %}
+            <table class="table">
+              <thead>
+                <tr><th>Name</th><th>Size</th><th>Type</th><th>Uploaded by</th><th>Date</th></tr>
+              </thead>
+              <tbody>
+                {% for attachment in incident.attachments %}
+                <tr>
+                  <td><a href="/attachments/{{ attachment.id }}">{{ attachment.filename }}</a></td>
+                  <td>{{ attachment.size_text }}</td>
+                  <td>{{ attachment.filetype }}</td>
+                  <td>{{ attachment.uploader_name }}</td>
+                  <td>{{ attachment.uploaded_at }}</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
             {% else %}
             <p>No attachments.</p>
-            {% endfor %}
+            {% endif %}
           </section>
 
           <section class="card">
