@@ -52,6 +52,19 @@ class FakeIncidentRepo:
         # Most recent first, like the real repository.
         return [self._with_names(incident) for incident in reversed(self.incidents)]
 
+    def search(self, user_id=None, text=None, severity=None, state=None, **ignored):
+        # Same filters as the real query (sort and dates are not needed by these tests).
+        found = self.get_all()
+        if user_id is not None:
+            found = [item for item in found if item.user_id == user_id]
+        if text:
+            found = [item for item in found if text.lower() in (item.title + item.description).lower()]
+        if severity is not None:
+            found = [item for item in found if item.severity == severity]
+        if state is not None:
+            found = [item for item in found if item.state == state]
+        return found
+
     def get_by_user(self, user_id):
         return [incident for incident in self.get_all() if incident.user_id == user_id]
 

@@ -4,14 +4,15 @@ La conexión a la base se sustituye por un mock, así que no hace falta
 MariaDB ni el archivo .env para ejecutarlas.
 """
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from unittest.mock import MagicMock
 
 import pymysql
 import pytest
 
 from app.models.incident import Incident
-from app.repositories.incident_repo import IncidentRepository
+from app.repositories.abc_repo import RepositoryError
+from app.repositories.incident_repo import IncidentRepository, escape_like
 
 
 @pytest.fixture
@@ -165,3 +166,73 @@ def test_delete_returns_false_when_nothing_removed(repo, cursor):
     cursor.rowcount = 0
 
     assert repo.delete(uuid.uuid4()) is False
+
+
+def test_escape_like_makes_wildcards_plain_text():
+    assert escape_like("100%_done!") == "100!%!_done!!"
+
+
+def test_search_without_filters_has_no_where_and_default_order(repo, cursor):
+    cursor.fetchall.return_value = []
+
+    repo.search()
+
+    query, params = cursor.execute.call_args.args
+    assert "WHERE" not in query
+    assert "ORDER BY i.open_date DESC, i.id" in query
+    assert params == ()
+
+
+def test_search_text_is_a_parameter_with_the_wildcards_escaped(repo, cursor):
+    cursor.fetchall.return_value = []
+
+    repo.search(text="50%_'; DROP TABLE incident;--")
+
+    query, params = cursor.execute.call_args.args
+    assert "DROP" not in query
+    assert "i.title LIKE %s ESCAPE '!'" in query
+    assert "i.description LIKE %s ESCAPE '!'" in query
+    assert params == ("%50!%!_'; DROP TABLE incident;--%",) * 2
+
+
+def test_search_combines_every_filter_with_and(repo, cursor):
+    cursor.fetchall.return_value = []
+    user = uuid.uuid4()
+
+    repo.search(user_id=user, severity=3, state=2, date_from=date(2026, 10, 1), date_to=date(2026, 10, 31))
+
+    query, params = cursor.execute.call_args.args
+    assert query.count(" AND ") == 4
+    # date_to is inclusive: the query stops at the start of the next day.
+    assert params == (user, 3, 2, date(2026, 10, 1), date(2026, 11, 1))
+
+
+@pytest.mark.parametrize("sort, column", [("date", "i.open_date"), ("severity", "i.severity_id"),
+                                          ("title", "i.title")])
+def test_search_sorts_only_by_the_whitelisted_columns(repo, cursor, sort, column):
+    cursor.fetchall.return_value = []
+
+    repo.search(sort=sort, direction="ASC")
+
+    query = cursor.execute.call_args.args[0]
+    assert f"ORDER BY {column} ASC" in query
+
+
+def test_search_falls_back_to_the_default_order_for_anything_else(repo, cursor):
+    cursor.fetchall.return_value = []
+
+    repo.search(sort="password; DROP TABLE user", direction="ASC; DROP TABLE user")
+
+    query = cursor.execute.call_args.args[0]
+    assert "DROP" not in query
+    assert "ORDER BY i.open_date DESC" in query
+
+
+def test_search_hides_the_database_error_from_the_caller_and_logs_it(repo, cursor, caplog):
+    cursor.execute.side_effect = pymysql.err.OperationalError(2003, "secret host details")
+
+    with pytest.raises(RepositoryError) as error:
+        repo.search()
+
+    assert "secret" not in str(error.value)
+    assert "secret host details" in caplog.text

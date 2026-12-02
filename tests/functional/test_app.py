@@ -64,10 +64,42 @@ def test_search_filters_the_list_by_title(client, login, incidents):
     create_incident(client, incidents, title="Phishing")
     create_incident(client, incidents, title="Ransomware")
 
-    page = client.get("/incidents?title=phish").text
+    page = client.get("/incidents?q=phish").text
 
     assert "Phishing" in page
     assert "Ransomware" not in page
+
+
+def test_an_invalid_filter_shows_an_empty_list_without_an_error(client, login, incidents):
+    login(ANA)
+    create_incident(client, incidents, title="Phishing")
+
+    for url in ("/incidents?severity=abc", "/incidents?severity=99", "/incidents?state=7",
+                "/incidents?date_from=not-a-date"):
+        response = client.get(url)
+        assert response.status_code == 200
+        assert "No incidents to show" in response.text
+
+
+def test_an_unknown_sort_falls_back_to_the_default(client, login, incidents):
+    login(ANA)
+    create_incident(client, incidents, title="Phishing")
+
+    response = client.get("/incidents?sort=password;DROP&dir=sideways")
+
+    assert response.status_code == 200
+    assert "Phishing" in response.text
+
+
+def test_the_filters_can_be_combined_in_the_url(client, login, incidents):
+    login(ANA)
+    create_incident(client, incidents, title="Phishing leve", severity="1")
+    create_incident(client, incidents, title="Phishing grave", severity="4")
+
+    page = client.get("/incidents?q=phishing&severity=4").text
+
+    assert "Phishing grave" in page
+    assert "Phishing leve" not in page
 
 
 def test_the_severity_filter_is_remembered_in_a_cookie(client, login, incidents):

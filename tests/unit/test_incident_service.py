@@ -3,6 +3,7 @@
 The repository is replaced by a mock, so no database is needed.
 """
 import os
+from datetime import date
 from unittest.mock import MagicMock
 
 import pytest
@@ -51,21 +52,45 @@ def analyst():
 
 def test_employee_only_loads_their_own_incidents_from_the_query(service, repo, ana):
     mine = Incident(ana.id, "mio", "d", 1)
-    repo.get_by_user.return_value = [mine]
+    repo.search.return_value = [mine]
 
     assert service.list_incidents(ana) == [mine]
-    # The other people's incidents are never loaded, not even to be filtered out afterwards.
-    repo.get_by_user.assert_called_once_with(ana.id)
-    repo.get_all.assert_not_called()
+    # The scope is part of the query, so the other people's incidents are never loaded.
+    assert repo.search.call_args.kwargs["user_id"] == ana.id
 
 
 @pytest.mark.parametrize("who", ["analyst", "admin"])
-def test_who_can_see_everything_gets_every_incident(service, repo, ana, eva, analyst, who):
+def test_who_can_see_everything_searches_without_a_user_scope(service, repo, analyst, who):
     person = analyst if who == "analyst" else Admin("Root", "root@example.com", "secret")
-    repo.get_all.return_value = [Incident(ana.id, "a", "d", 1), Incident(eva.id, "b", "d", 1)]
+    repo.search.return_value = []
 
-    assert len(service.list_incidents(person)) == 2
-    repo.get_by_user.assert_not_called()
+    service.list_incidents(person)
+
+    assert repo.search.call_args.kwargs["user_id"] is None
+
+
+def test_valid_filters_are_passed_to_the_repository_as_ids_and_dates(service, repo, analyst):
+    service.list_incidents(analyst, text="phish", severity="3", state="2",
+                           date_from="2026-10-01", date_to="2026-10-31", sort="title", direction="ASC")
+
+    kwargs = repo.search.call_args.kwargs
+    assert kwargs["text"] == "phish"
+    assert kwargs["severity"] == 3
+    assert kwargs["state"] == 2
+    assert kwargs["date_from"] == date(2026, 10, 1)
+    assert kwargs["date_to"] == date(2026, 10, 31)
+    assert kwargs["sort"] == "title"
+    assert kwargs["direction"] == "ASC"
+
+
+@pytest.mark.parametrize("filters", [
+    {"severity": "abc"}, {"severity": "0"}, {"severity": "5"}, {"severity": "1 OR 1=1"},
+    {"state": "9"}, {"state": "x"},
+    {"date_from": "2026-13-45"}, {"date_to": "01/10/2026"},
+])
+def test_an_invalid_filter_gives_an_empty_list_and_never_reaches_the_repository(service, repo, analyst, filters):
+    assert service.list_incidents(analyst, **filters) == []
+    repo.search.assert_not_called()
 
 
 def test_employee_cannot_open_an_incident_of_someone_else(service, repo, ana, eva):
