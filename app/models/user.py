@@ -73,13 +73,9 @@ class User:
         Returns:
             bool: True if both are users with the same id and email, False if not.
         """
-
         if not isinstance(other, User):
             return False
-        elif self.id == other.id and self.email == other.email:
-            return True
-
-        return False
+        return self.id == other.id and self.email == other.email
 
     def __hash__(self):
         """Uses the id, so users can be stored in sets and dictionaries."""

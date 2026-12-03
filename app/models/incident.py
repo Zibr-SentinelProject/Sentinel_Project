@@ -62,7 +62,8 @@ class Incident:
         self.title = title
         self.description = description
         self.open_date = open_date or datetime.today().replace(microsecond=0)
-        # These four are private: they only change through assign() and change_state().
+        # These four are private and only change through the methods of the class:
+        # edit() changes the severity, assign() the analyst and the state, and close() the state and the date.
         self._severity = severity
         self._state = state or self.OPEN
         self._close_date = close_date
@@ -75,7 +76,7 @@ class Incident:
 
     @property
     def state(self) -> int:
-        """The state of the incident. It only changes with assign() and change_state()."""
+        """The state of the incident. It only changes with assign() and close()."""
         return self._state
 
     @property
@@ -117,7 +118,9 @@ class Incident:
 
         New incidents are checked when they are created, but older rows may hold anything.
         """
-        return self.source_url if is_web_url(self.source_url) else None
+        if is_web_url(self.source_url):
+            return self.source_url
+        return None
 
     @staticmethod
     def clean_text(title: str, description: str) -> tuple:
@@ -183,21 +186,13 @@ class Incident:
         if self.state == self.OPEN:
             self._state = self.PENDING
 
-    def change_state(self, new_state: int):
-        """Changes the state of the incident. If the new state is CLOSED, it saves the close date.
-
-        Args:
-            new_state (int): OPEN, PENDING or CLOSED
+    def close(self):
+        """Closes the incident and saves the date.
 
         Raises:
-            ValueError: If the state is not valid
+            ValueError: If it is already closed, so the first close date is never overwritten
         """
-        if new_state not in (self.OPEN, self.PENDING, self.CLOSED):
-            raise ValueError("Invalid state")
-        self._state = new_state
-        if new_state == self.CLOSED:
-            self._close_date = datetime.today().replace(microsecond=0)
-
-    def close(self):
-        """Closes the incident (shortcut for change_state(CLOSED))."""
-        self.change_state(self.CLOSED)
+        if self.is_closed():
+            raise ValueError("The incident is already closed")
+        self._state = self.CLOSED
+        self._close_date = datetime.today().replace(microsecond=0)
