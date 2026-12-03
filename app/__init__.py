@@ -43,7 +43,7 @@ def create_app():
 
     # Opens one database connection per request and closes it when the request ends.
     init_db(app)
-    # Turns the exceptions of the services (PermissionError, LookupError, ValueError) into messages.
+    # Turns the exceptions of the services (AccessDeniedError, LookupError, ValueError) into messages.
     register_error_handlers(app)
     # Each blueprint groups the routes of one topic.
     app.register_blueprint(main_bp)

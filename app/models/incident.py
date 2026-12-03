@@ -1,10 +1,14 @@
 from datetime import datetime
 import uuid
 
+from app.utils.security import is_web_url
 
-# Limits of the incident table (see init.sql): title is VARCHAR(200). The description limit is ours.
+
+# Limits of the incident table (see init.sql): title is VARCHAR(200) and source_url VARCHAR(500).
+# The description limit is ours.
 MAX_TITLE_LENGTH = 200
 MAX_DESCRIPTION_LENGTH = 10000
+MAX_SOURCE_URL_LENGTH = 500
 
 
 class Incident:
@@ -107,6 +111,37 @@ class Incident:
         """The state as text (OPEN, PENDING or CLOSED), to show it to the user."""
         return {self.OPEN: "OPEN", self.PENDING: "PENDING", self.CLOSED: "CLOSED"}[self.state]
 
+    @property
+    def source_link(self) -> str:
+        """The source_url only if it is safe to use as a link, otherwise None.
+
+        New incidents are checked when they are created, but older rows may hold anything.
+        """
+        return self.source_url if is_web_url(self.source_url) else None
+
+    @staticmethod
+    def clean_text(title: str, description: str) -> tuple:
+        """Checks the title and the description. The same rules apply when creating and when editing.
+
+        Raises:
+            ValueError: If one of them is empty or too long
+
+        Returns:
+            tuple: (title, description) without spaces at the ends
+        """
+        clean_title = (title or "").strip()
+        clean_description = (description or "").strip()
+
+        if not clean_title:
+            raise ValueError("The title is required")
+        if len(clean_title) > MAX_TITLE_LENGTH:
+            raise ValueError(f"The title must be at most {MAX_TITLE_LENGTH} characters")
+        if not clean_description:
+            raise ValueError("The description is required")
+        if len(clean_description) > MAX_DESCRIPTION_LENGTH:
+            raise ValueError(f"The description must be at most {MAX_DESCRIPTION_LENGTH} characters")
+        return clean_title, clean_description
+
     def edit(self, title: str, description: str, severity: int):
         """Changes the title, the description and the severity. Nothing changes if one of them is not valid.
 
@@ -121,17 +156,7 @@ class Incident:
         if self.is_closed():
             raise ValueError("A closed incident cannot be edited")
 
-        clean_title = (title or "").strip()
-        clean_description = (description or "").strip()
-
-        if not clean_title:
-            raise ValueError("The title is required")
-        if len(clean_title) > MAX_TITLE_LENGTH:
-            raise ValueError(f"The title must be at most {MAX_TITLE_LENGTH} characters")
-        if not clean_description:
-            raise ValueError("The description is required")
-        if len(clean_description) > MAX_DESCRIPTION_LENGTH:
-            raise ValueError(f"The description must be at most {MAX_DESCRIPTION_LENGTH} characters")
+        clean_title, clean_description = self.clean_text(title, description)
         if severity not in (self.LOW, self.MEDIUM, self.HIGH, self.CRITICAL):
             raise ValueError("Invalid severity")
 

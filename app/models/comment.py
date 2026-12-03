@@ -1,6 +1,10 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
+# Longest comment accepted (the TEXT column holds 65535 bytes).
+MAX_COMMENT_LENGTH = 10000
+
+
 class Comment():
     """A comment written on an incident."""
 
