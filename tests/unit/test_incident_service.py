@@ -209,7 +209,7 @@ def test_create_incident_removes_the_file_if_the_ticket_is_not_saved(service, re
 def test_the_creator_edits_their_incident_and_it_is_saved(service, repo, ana):
     incident = Incident(ana.id, "viejo", "viejo", 1)
     repo.get_by_id.return_value = incident
-    repo.update_details.side_effect = lambda id, saved: saved
+    repo.update_details.side_effect = lambda incident_id, saved: saved
 
     service.edit_incident(ana, incident.id, "Nuevo", "Nueva descripción", "4")
 
