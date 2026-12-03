@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from app.models.comment import Comment
+from app.models.comment import MAX_COMMENT_LENGTH, Comment
 from app.models.user import User
 from app.services.authorization import COMMENT_INCIDENT
 
@@ -28,11 +28,14 @@ class CommentService:
 
         Raises:
             AccessDeniedError: If the user cannot comment on the incident (404, same as if it did not exist)
+            ValueError: If the content is empty or too long
 
         Returns:
             comment (Comment): The comment created
         """
         incident = self.incident_service.get_incident(user, incident_id, COMMENT_INCIDENT)
+        if len(content or "") > MAX_COMMENT_LENGTH:
+            raise ValueError(f"The comment must be at most {MAX_COMMENT_LENGTH} characters")
 
         comment = Comment(content, user.id, incident.id)
         created_comment = self.comment_repo.create(comment)

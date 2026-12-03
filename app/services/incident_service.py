@@ -3,10 +3,10 @@ from pathlib import Path
 from uuid import UUID
 
 from app.models.attachment import Attachment
-from app.models.incident import Incident
+from app.models.incident import MAX_SOURCE_URL_LENGTH, Incident
 from app.models.user import User
 from app.utils.file_info import describe_file
-from app.utils.security import ALLOWED_TYPES, validate_attachment
+from app.utils.security import ALLOWED_TYPES, is_web_url, validate_attachment
 from app.services.authorization import (
     ASSIGN_INCIDENT,
     BE_ASSIGNEE,
@@ -46,10 +46,13 @@ class IncidentService:
             files (list, optional): One (filename, content) pair for each file
 
         Raises:
-            ValueError: If the severity or one of the files is not valid (the message says which one and why).
-                Then nothing is saved.
+            ValueError: If the severity, the title, the description, the source link or one of the files
+                is not valid (the message says which one and why). Then nothing is saved.
         """
         severity_id = self._parse_severity(severity)
+        title, description = Incident.clean_text(title, description)
+        # Checked before the server visits it.
+        source_url = self._parse_source_url(source_url)
         incident = Incident(user.id, title, description, severity_id)
         files = files or []
         incident.attachments = self._build_attachments(user, incident, files)
@@ -70,6 +73,24 @@ class IncidentService:
             for attachment in saved:
                 attachment.remove_file()
             raise
+
+    def _parse_source_url(self, value: str):
+        """Checks the optional link of a new incident.
+
+        Raises:
+            ValueError: If it is too long or it is not an http:// or https:// link
+
+        Returns:
+            str: The link, or None if it was not sent
+        """
+        url = (value or "").strip()
+        if not url:
+            return None
+        if len(url) > MAX_SOURCE_URL_LENGTH:
+            raise ValueError(f"The source link must be at most {MAX_SOURCE_URL_LENGTH} characters")
+        if not is_web_url(url):
+            raise ValueError("The source link must start with http:// or https://")
+        return url
 
     def _build_attachments(self, user: User, incident: Incident, files: list) -> list:
         """Checks every file and creates its Attachment. Nothing is written to disk here.
