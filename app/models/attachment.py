@@ -41,9 +41,7 @@ class Attachment():
             ValueError: If the file name is empty, does not fit in the database or has invisible characters
         """
         filename = self.clean_filename(filename)
-        # isprintable() is False for real control characters (\r, \n, \x00, \t...): they would break
-        # the Content-Disposition header of the download. Encoded text like "%0D" is printable and harmless.
-        if not filename or len(filename) > self.MAX_FILENAME_LENGTH or not filename.isprintable():
+        if not self.is_valid_name(filename):
             raise ValueError("The file name is empty, too long or has invalid characters")
         self.id = id or uuid4()
         self.incident_id = incident_id
@@ -95,6 +93,23 @@ class Attachment():
             return ""
         return clean
 
+    @staticmethod
+    def is_valid_name(filename: str) -> bool:
+        """Tells if a clean name can be saved: not empty, not too long and without invisible characters.
+
+        Args:
+            filename (str): The name, already cleaned with clean_filename
+
+        Returns:
+            bool: True if the name is valid
+        """
+        if filename == "":
+            return False
+        if len(filename) > Attachment.MAX_FILENAME_LENGTH:
+            return False
+        # False for control characters (\r, \n, \x00...): they would break the header of the download.
+        return filename.isprintable()
+
     @classmethod
     def folder(cls) -> Path:
         """Gets the folder where the files are saved.
@@ -102,8 +117,19 @@ class Attachment():
         Returns:
             folder (Path): The full path of the folder
         """
-        # Absolute because a relative path depends on the working directory, which under Apache is "/".
-        return cls.PATHFILE or Path(os.getenv("ATTACHMENTS_DIR") or Path(__file__).resolve().parents[2] / "attachments")
+        # 1. A folder set by hand (the tests do this)
+        if cls.PATHFILE:
+            return cls.PATHFILE
+
+        # 2. The folder written in the .env file
+        folder_from_env = os.getenv("ATTACHMENTS_DIR")
+        if folder_from_env:
+            return Path(folder_from_env)
+
+        # 3. By default: "attachments" in the project root (this file is in app/models/, two levels down).
+        # It starts from this file and not from the working directory, which under Apache is "/".
+        project_root = Path(__file__).resolve().parents[2]
+        return project_root / "attachments"
 
     @property
     def path(self) -> Path:
