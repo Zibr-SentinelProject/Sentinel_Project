@@ -1,5 +1,5 @@
 import logging
-from datetime import timedelta
+from datetime import date, timedelta
 from uuid import UUID
 
 from pymysql import MySQLError
@@ -179,7 +179,8 @@ class IncidentRepository (RepositoryABC):
         if date_from is not None:
             conditions.append("i.open_date >= %s")
             params.append(date_from)
-        if date_to is not None:
+        # The last possible date (9999-12-31) has no next day, and as an upper limit it filters nothing.
+        if date_to is not None and date_to < date.max:
             # open_date has a time, so "up to that day" means "before the start of the next day".
             conditions.append("i.open_date < %s")
             params.append(date_to + timedelta(days=1))
