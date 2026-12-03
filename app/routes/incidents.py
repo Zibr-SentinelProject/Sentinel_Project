@@ -34,7 +34,7 @@ def list_incidents():
     sort (date, severity or title) and dir (ASC or DESC).
 
     Analysts see all of them and employees only their own. The service checks every value,
-    so the route passes them as they come. If the database fails, the list is shown empty.
+    so the route passes them as they come. If the database fails, a generic message is shown.
     The severity chosen is saved in a cookie as the default filter.
     If the user is not logged in, it goes to the login.
     """
@@ -52,24 +52,27 @@ def list_incidents():
     direction = request.args.get("dir", "").upper()
     service = get_incident_service()
 
+    error = None
     try:
         incidents = service.list_incidents(
             user, text=text, severity=severity, state=state,
             date_from=date_from, date_to=date_to, sort=sort, direction=direction,
         )
-    except RepositoryError:
-        # The repository already wrote the detail in the log. The user only sees an empty list.
+    except RepositoryError as failure:
+        # The repository already wrote the detail in the log; the message of this error is safe to show.
         incidents = []
+        error = str(failure)
     response = make_response(render_template("incidents.html", user=user, incidents=incidents, text=text,
                                              severity=severity, state=state, date_from=date_from,
-                                             date_to=date_to, sort=sort, direction=direction,
+                                             date_to=date_to, sort=sort, direction=direction, error=error,
                                              can_manage_users=authorize(user, MANAGE_USERS)))
     # The severity chosen in the filter becomes the default for the next visits.
     if "severity" in request.args:
-        if severity:
-            response.set_cookie("default_severity", severity, max_age=COOKIE_ONE_YEAR)
-        else:
+        if not severity:
             response.delete_cookie("default_severity")
+        elif severity in [str(allowed) for allowed in service.ALLOWED_SEVERITIES]:
+            # Only a valid value is remembered, so a crafted link cannot leave the list empty for a year.
+            response.set_cookie("default_severity", severity, max_age=COOKIE_ONE_YEAR)
     return response
 
 
@@ -190,7 +193,11 @@ def assign_incident(incident_id):
         return redirect("/login")
 
     # Without a default, a missing field is None and UUID(None) is a TypeError (a 500); "" is a ValueError.
-    analyst_id = UUID(request.form.get("analyst_id", ""))
+    try:
+        analyst_id = UUID(request.form.get("analyst_id", ""))
+    except ValueError:
+        # The message of UUID() is internal; the user gets ours.
+        raise ValueError("Invalid analyst") from None
     service = get_incident_service()
     service.assign_incident(user, incident_id, analyst_id)
     return redirect(f"/incidents/{incident_id}")
