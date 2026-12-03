@@ -141,10 +141,11 @@ One mechanism decides everything, in `app/services/authorization.py`:
   | `dir` | `DESC` (default) or `ASC`. |
 
   Every value goes to the database as a `%s` parameter. `sort` and `dir` are the only pieces that become SQL text, and they come from a fixed list (`SORT_COLUMNS` in `incident_repo.py`); anything else falls back to the default.
-- **Wrong filters show an empty list, not an error.** A severity, state or date that is not valid, and a failed database query, both show "No incidents to show". The detail of a database failure is only written in the log.
+- **Wrong filters show an empty list, not an error.** A severity, state or date that is not valid shows "No incidents to show". If the database query fails, a generic message is shown and the detail is only written in the log.
+- **Form limits**, checked on the server: title (required, 200 characters), description (required, 10000), comment (10000), name (required, 100), email (255) and source link (500, only `http://` or `https://`).
 - **Edit an incident** (`/incidents/<id>/edit`): title, description and severity. Only the creator and the assigned analyst can, checked on the server; nobody can edit a closed incident.
 - **Comments are escaped** (the `|safe` filter was removed), so HTML in a comment is shown as text.
-- **utf8mb4** in the tables (`init.sql`), the server (`docker-compose.yml`) and the connection, so accents and emoji work. `init.sql` only runs on an empty volume: to apply it to an old database, run `docker compose down -v` (this deletes the data).
+- **utf8mb4** in the tables (`init.sql`), the server (`docker-compose.yml`) and the connection, so accents and emoji work. `init.sql` only runs on an empty database: an older one is converted by `migrate_attachments.py` (see below).
 - **Database errors** in any page (login, register, comments...) show a generic page; the SQL error is only in the log.
 - **Debug mode is off by default.** Turn it on only on your own machine: `FLASK_DEBUG=1 docker compose up`.
 
@@ -161,7 +162,7 @@ python migrate_attachments.py                              # without Docker
 docker compose run --rm web python migrate_attachments.py  # with Docker
 ```
 
-It adds the new columns (and fills `file_info`), sets the uploader to the creator of the incident and the date to its opening date, renames each file to its id, and detects the type again from the content. It deletes nothing and can be run again. Files that are missing or fail the checks are printed at the end (they are kept as `application/octet-stream`). It only migrates the `attachment` table, not other changes of older versions.
+It converts every table to `utf8mb4`, adds the new attachment columns (and fills `file_info`), sets the uploader to the creator of the incident and the date to its opening date, renames each file to its id, and detects the type again from the content. It deletes nothing and can be run again. Files that are missing or fail the checks are printed at the end (they are kept as `application/octet-stream`). **It does not migrate accounts or other changes of older versions.** A Phase 1 database stores plain-text passwords and has no `ADMIN` role, so its old accounts cannot log in after the migration.
 
 ### Decisions kept on purpose
 
@@ -169,11 +170,26 @@ It adds the new columns (and fills `file_info`), sets the uploader to the creato
 - **The severity cookie stays.** The severity chosen in the filter is remembered and applied when the URL has no `severity`. The price: a shared link without `severity` can show different results to different people. The value is checked like any other, so a changed cookie cannot break the page.
 - **The creator can change the severity** when editing, even after an analyst has judged it. The brief asks for it; there is no record of who changed what or when.
 - **Errors are printed, not logged**, in `comment_repo.py` and `incident_repo.py` (`create`): the project has no logging setup yet. `search` and `update_details` do use `logging`.
-- **The source link is still not checked** (a `javascript:` link would run on click). It is shortcut #7 of the Phase 1 report.
+
+### Phase 1 shortcuts: injection and files
+
+Status of the entries of the Phase 1 report (section 5) about injection and files.
+
+| # | Shortcut | Status |
+|---|----------|--------|
+| 3 | Comments rendered as raw HTML | Fixed: escaped like any other text. |
+| 4 | No input validation | Fixed for the forms (see "Form limits"), the severity and the analyst id. |
+| 5 | Search filtered in Python | Fixed: parameterized query. |
+| 6 | The server fetches any URL | **Partly:** only `http` and `https` (no `file:`). Internal addresses are still reachable (SSRF). |
+| 7 | Unsafe source link and title | Fixed: only `http` and `https` links are saved or shown as links; the title is escaped. |
+| 8 | Uploads without validation | Fixed: size limits and type checked from the content. |
+| 9 | File storage and download | **Partly:** random names outside `static/`, download after a permission check. No virus scanning. |
+| 15 | Raw exception text shown to the user | **Partly:** internal messages of libraries and of the system are no longer shown; our own validation messages are. |
+| 21 | Preferences cookie trusted | Fixed: the value is checked like a filter of the URL. |
 
 ### Known risks (not fixed in this phase)
 
-Documented in the Phase 2 report, section 7: no CSRF tokens, uploaded files without type or size limits, no HTTPS and Secure cookie by default, server requests to user URLs (SSRF), unhandled server error pages, no login rate limit, no security headers and open registration.
+No CSRF tokens, no HTTPS and Secure cookie by default, server requests to internal addresses (SSRF), no login rate limit, no security headers and open registration.
 
 ## Run in development (Docker)
 
@@ -202,7 +218,7 @@ docker compose down -v
 
 ## Run without Docker
 
-You need Python 3.12 and a MariaDB/MySQL server.
+You need Python 3.12, a MariaDB server (10.7 or later; MySQL does not work, the tables use the `UUID` type) and the `file` program. In production, set `ATTACHMENTS_DIR` to a folder outside the code.
 
 ```bash
 python -m venv venv && source venv/bin/activate
