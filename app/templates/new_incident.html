@@ -13,12 +13,12 @@
       <form class="card form-card" method="post" action="/incidents/new" enctype="multipart/form-data">
         <div class="field">
           <label for="title">Title <span class="required">*</span></label>
-          <input type="text" id="title" name="title" required
+          <input type="text" id="title" name="title" required maxlength="200"
                  placeholder="e.g. Recurring 504 failure on /v1/checkout">
         </div>
         <div class="field">
           <label for="description">Description <span class="required">*</span></label>
-          <textarea id="description" name="description" rows="6" required
+          <textarea id="description" name="description" rows="6" required maxlength="10000"
                     placeholder="Describe the problem, the steps to reproduce it or any relevant technical context..."></textarea>
         </div>
         <fieldset class="severity">
@@ -32,7 +32,7 @@
         </fieldset>
         <div class="field">
           <label for="source_url">Source link <span class="optional">(optional)</span></label>
-          <input type="url" id="source_url" name="source_url" placeholder="https://...">
+          <input type="url" id="source_url" name="source_url" maxlength="500" placeholder="https://...">
           <p class="hint">The server will automatically save the page title when the incident is created.</p>
         </div>
         <div class="field">

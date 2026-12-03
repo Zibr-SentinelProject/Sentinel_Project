@@ -39,10 +39,13 @@
           <option value="ASC" {{ 'selected' if direction == 'ASC' }}>Ascending</option>
         </select>
         <button class="btn" type="submit">Search</button>
-        <a href="/incidents">Clear</a>
+        {# The empty severity also forgets the one saved in the cookie. #}
+        <a href="/incidents?severity=">Clear</a>
       </form>
 
-      {% if incidents %}
+      {% if error %}
+      <div class="alert alert-error" role="alert">{{ error }}. Please try again later.</div>
+      {% elif incidents %}
       <table class="table">
         <thead>
           <tr><th>Title</th><th>Severity</th><th>State</th><th>Created by</th><th>Analyst</th><th>Opened</th></tr>
