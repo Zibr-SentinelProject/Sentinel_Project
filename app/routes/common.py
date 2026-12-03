@@ -109,11 +109,6 @@ def register_error_handlers(app):
         flash(str(error), "error")
         return redirect(previous_page())
 
-    @app.errorhandler(PermissionError)
-    def forbidden(error):
-        """The user is not allowed to do that (PermissionError)."""
-        return back_with_error(error)
-
     @app.errorhandler(LookupError)
     def not_found(error):
         """Something does not exist (LookupError): the same 404 page as a denied incident, never a redirect."""
