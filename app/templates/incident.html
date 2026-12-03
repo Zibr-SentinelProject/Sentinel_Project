@@ -31,11 +31,28 @@
           </section>
 
           <section class="card">
-            <h2>Attachment</h2>
-            {% if incident.attachment %}
-            <p><a href="/incidents/{{ incident.id }}/attachment">{{ incident.attachment.filename }}</a></p>
+            <h2>Attachments</h2>
+            {% if incident.attachments %}
+            <table class="table">
+              <thead>
+                <tr><th>Name</th><th>Size</th><th>Type</th><th>File info</th><th>Uploaded by</th><th>Date</th></tr>
+              </thead>
+              <tbody>
+                {% for attachment in incident.attachments %}
+                <tr>
+                  <td><a href="/attachments/{{ attachment.id }}">{{ attachment.filename }}</a></td>
+                  <td>{{ attachment.size_text }}</td>
+                  <td>{{ attachment.filetype }}</td>
+                  {# Text taken from the file: Jinja escapes it. Never add the safe filter here. #}
+                  <td>{{ attachment.file_info or 'Not available' }}</td>
+                  <td>{{ attachment.uploader_name }}</td>
+                  <td>{{ attachment.uploaded_at }}</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
             {% else %}
-            <p>No attachment.</p>
+            <p>No attachments.</p>
             {% endif %}
           </section>
 
@@ -49,7 +66,7 @@
                   <strong>{{ comment.author_name }}</strong>
                   <time>{{ comment.timestamp }}</time>
                 </div>
-                <p>{{ comment.content|safe }}</p>
+                <p>{{ comment.content }}</p>
               </div>
             </article>
             {% else %}
@@ -88,6 +105,10 @@
               </div>
               <button class="btn btn-block" type="submit">{{ 'Reassign' if incident.analyst_id else 'Assign' }}</button>
             </form>
+            {% endif %}
+
+            {% if can_edit %}
+            <p><a class="btn btn-block" href="/incidents/{{ incident.id }}/edit">Edit incident</a></p>
             {% endif %}
 
             {% if can_close and not incident.is_closed() %}

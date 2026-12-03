@@ -10,6 +10,7 @@ from unittest.mock import MagicMock
 import pymysql
 import pytest
 
+from app.models.attachment import Attachment
 from app.models.incident import Incident
 from app.repositories.abc_repo import RepositoryError
 from app.repositories.incident_repo import IncidentRepository, escape_like
@@ -236,3 +237,65 @@ def test_search_hides_the_database_error_from_the_caller_and_logs_it(repo, curso
 
     assert "secret" not in str(error.value)
     assert "secret host details" in caplog.text
+
+
+def test_update_details_changes_only_title_description_and_severity_and_commits(repo, connection, cursor):
+    incident = Incident(uuid.uuid4(), "Nuevo", "Nueva", 4)
+
+    result = repo.update_details(incident.id, incident)
+
+    query, params = cursor.execute.call_args.args
+    assert query == "UPDATE incident SET title = %s, description = %s, severity_id = %s WHERE id = %s"
+    assert params == ("Nuevo", "Nueva", 4, incident.id)
+    connection.commit.assert_called_once()
+    assert result is incident
+
+
+def test_update_details_rolls_back_and_raises_when_the_database_fails(repo, connection, cursor):
+    cursor.execute.side_effect = pymysql.err.OperationalError(2013, "lost connection")
+
+    with pytest.raises(pymysql.MySQLError):
+        repo.update_details(uuid.uuid4(), Incident(uuid.uuid4(), "t", "d", 1))
+
+    connection.rollback.assert_called_once()
+    connection.commit.assert_not_called()
+
+
+def test_create_saves_the_uploader_and_the_date_of_the_attachment(repo, cursor):
+    incident = Incident(uuid.uuid4(), "t", "d", 1)
+    incident.attachments = [Attachment(incident.id, "a.txt", "text/plain", 3, uploader_id=incident.user_id,
+                                       uploaded_at=datetime(2026, 12, 2, 10, 0, 0), file_info="ASCII text")]
+
+    repo.create(incident)
+
+    query, params = cursor.execute.call_args.args
+    assert "INSERT INTO attachment" in query and "file_info, uploader_id, uploaded_at" in query
+    assert params[-3] == "ASCII text"
+    assert params[-2:] == (incident.user_id, datetime(2026, 12, 2, 10, 0, 0))
+
+
+def test_get_by_id_reads_the_uploader_and_the_date_of_the_attachment(repo, cursor):
+    incident_id, uploader = uuid.uuid4(), uuid.uuid4()
+    attachment_row = {
+        "id": str(uuid.uuid4()), "incident_id": str(incident_id), "filename": "a.txt",
+        "filetype": "text/plain", "filesize": 3, "stored_name": "x", "uploader_id": str(uploader),
+        "uploaded_at": datetime(2026, 12, 2, 10, 0, 0), "uploader_name": "Ana", "file_info": "ASCII text",
+    }
+    cursor.fetchone.return_value = make_row(incident_id, uploader)
+    cursor.fetchall.return_value = [attachment_row]
+
+    attachment = repo.get_by_id(incident_id).attachments[0]
+
+    assert (attachment.uploader_id, attachment.uploader_name) == (uploader, "Ana")
+    assert attachment.uploaded_at == datetime(2026, 12, 2, 10, 0, 0)
+    assert attachment.file_info == "ASCII text"
+
+
+def test_get_attachment_looks_for_it_by_its_own_id_with_a_parameter(repo, cursor):
+    cursor.fetchone.return_value = None
+    attachment_id = uuid.uuid4()
+
+    assert repo.get_attachment(attachment_id) is None
+    query, params = cursor.execute.call_args.args
+    assert "WHERE a.id = %s" in query
+    assert params == (attachment_id,)

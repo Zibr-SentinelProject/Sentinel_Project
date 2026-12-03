@@ -1,4 +1,5 @@
 import os
+from datetime import datetime
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -12,8 +13,13 @@ class Attachment():
     # Same size as the filename column of the attachment table.
     MAX_FILENAME_LENGTH = 255
 
+    # Limits of the uploads: how many files an incident can have and how big each one can be.
+    MAX_ATTACHMENTS = 5
+    MAX_FILE_SIZE = 5 * 1024 * 1024
+
     def __init__(self, incident_id: UUID, filename: str, filetype: str, filesize: int, id: UUID = None,
-                 stored_name: str = None):
+                 stored_name: str = None, uploader_id: UUID = None, uploaded_at: datetime = None,
+                 uploader_name: str = None, file_info: str = None):
         """Creates an attachment.
 
         Args:
@@ -23,10 +29,18 @@ class Attachment():
             filesize (int): The size of the file
             id (UUID, optional): Only used when the attachment comes from the database. Defaults to None.
             stored_name (str, optional): Only used when the attachment comes from the database. Defaults to None.
+            uploader_id (UUID, optional): The user who uploaded the file. The database requires it.
+                Defaults to None.
+            uploaded_at (datetime, optional): When it was uploaded. Defaults to now.
+            uploader_name (str, optional): The name of the uploader, only filled when reading from the
+                database. Defaults to None.
+            file_info (str, optional): What the `file` program says about the saved file
+                (see app/utils/file_info.py). It is text taken from the file: never trusted. Defaults to None.
 
         Raises:
             ValueError: If the file name is empty, does not fit in the database or has invisible characters
         """
+        filename = self.clean_filename(filename)
         # isprintable() is False for real control characters (\r, \n, \x00, \t...): they would break
         # the Content-Disposition header of the download. Encoded text like "%0D" is printable and harmless.
         if not filename or len(filename) > self.MAX_FILENAME_LENGTH or not filename.isprintable():
@@ -36,12 +50,50 @@ class Attachment():
         self.filename = filename
         self.filetype = filetype
         self.filesize = filesize
+        self.uploader_id = uploader_id
+        self.uploaded_at = uploaded_at or datetime.today().replace(microsecond=0)
+        self.uploader_name = uploader_name
+        self.file_info = file_info
         if stored_name is None:
             # PHASE3: Name of the file inside PATHFILE: only the random id, without any extension.
             # Nothing typed by the user reaches the disk, and without an extension no web server
             # would ever run or render the file. The original name is only kept in the DB to display it.
             stored_name = str(self.id)
         self.stored_name = stored_name
+
+    @property
+    def size_text(self) -> str:
+        """The size written for people: bytes, KB or MB (1 KB = 1024 bytes).
+
+        Returns:
+            str: For example "512 B", "1.5 KB" or "5.0 MB"
+        """
+        if self.filesize < 1024:
+            return f"{self.filesize} B"
+        kilobytes = self.filesize / 1024
+        if kilobytes < 1024:
+            return f"{kilobytes:.1f} KB"
+        megabytes = kilobytes / 1024
+        return f"{megabytes:.1f} MB"
+
+    @staticmethod
+    def clean_filename(filename: str) -> str:
+        """Cleans the original name of a file, only to show it. It is never used as a path on disk.
+
+        Any folder in the name is removed ("../../etc/passwd" -> "passwd"), with both kinds of slash.
+
+        Args:
+            filename (str): The name as the browser sent it
+
+        Returns:
+            str: The name without folders, or "" if nothing useful is left
+        """
+        with_one_slash = (filename or "").replace("\\", "/")
+        last_part = with_one_slash.split("/")[-1]
+        clean = last_part.strip()
+        if clean in (".", ".."):
+            return ""
+        return clean
 
     @classmethod
     def folder(cls) -> Path:

@@ -21,7 +21,7 @@ def incident_of_ana(client, login, incidents):
     login(ANA)
     client.post("/incidents/new", content_type="multipart/form-data",
                 data={"title": "Phishing", "description": "Correo sospechoso", "severity": "3",
-                      "file": (BytesIO(b"%PDF-1.4 datos"), "informe.pdf")})
+                      "files": (BytesIO(b"%PDF-1.4 datos"), "informe.pdf")})
     client.post("/logout")
     return incidents.incidents[-1]
 
@@ -29,7 +29,7 @@ def incident_of_ana(client, login, incidents):
 # Employee B, with the ID of an incident of Employee A
 
 @pytest.mark.parametrize("method, path, data", [
-    ("get", "/incidents/{id}/attachment", None),
+    ("get", "/attachments/{file_id}", None),
     ("post", "/incidents/{id}/comments", {"content": "Comentario intruso"}),
     ("post", "/incidents/{id}/assign", {"analyst_id": "{eva_id}"}),
     ("post", "/incidents/{id}/close", None),
@@ -38,7 +38,7 @@ def test_employee_b_gets_404_on_the_incident_routes_of_employee_a(
         client, login, users, incident_of_ana, method, path, data):
     login(EVA)
     eva = users.get_by_email(EVA)
-    url = path.format(id=incident_of_ana.id)
+    url = path.format(id=incident_of_ana.id, file_id=incident_of_ana.attachments[0].id)
     data = {key: value.format(eva_id=eva.id) for key, value in data.items()} if data else None
 
     response = getattr(client, method)(url, data=data)

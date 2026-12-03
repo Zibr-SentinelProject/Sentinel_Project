@@ -1,7 +1,6 @@
 from datetime import datetime
 import uuid
 
-from app.models.attachment import Attachment
 
 # Limits of the incident table (see init.sql): title is VARCHAR(200). The description limit is ours.
 MAX_TITLE_LENGTH = 200
@@ -25,7 +24,7 @@ class Incident:
                  id: uuid.UUID = None, state: int = None, open_date: datetime = None,
                  close_date: datetime = None, analyst_id: uuid.UUID = None,
                  user_name: str = None, analyst_name: str = None,
-                 source_url: str = None, source_title: str = None, attachment: Attachment = None):
+                 source_url: str = None, source_title: str = None, attachments: list = None):
         """Creates an incident.
 
         Args:
@@ -44,12 +43,12 @@ class Incident:
                 from the database. Defaults to None.
             source_url (str, optional): A link related to the incident. Defaults to None.
             source_title (str, optional): The title of the page of the source_url. Defaults to None.
-            attachment (Attachment, optional): The file attached to the incident. Defaults to None.
+            attachments (list, optional): The files (Attachment) of the incident. Defaults to None (no files).
         """
         self.id = id or uuid.uuid4()
         self.user_id = user_id
-        # Optional file that is saved together with the ticket when it is created (one per incident).
-        self.attachment = attachment
+        # Optional files saved together with the ticket when it is created (at most Attachment.MAX_ATTACHMENTS).
+        self.attachments = attachments or []
         # Optional external link and the page title, which the server fetches when the ticket is created.
         self.source_url = source_url
         self.source_title = source_title

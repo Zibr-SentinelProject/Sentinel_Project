@@ -6,6 +6,7 @@ from flask import Blueprint, current_app, flash, redirect, render_template, requ
 from pymysql import MySQLError
 from werkzeug.exceptions import RequestEntityTooLarge
 
+from app.models.attachment import Attachment
 from app.services.authorization import AccessDeniedError, require
 from app.services.factory import get_user_service
 
@@ -144,7 +145,8 @@ def register_error_handlers(app):
 
         str(error) would be the generic Werkzeug text, so we flash our own clear message.
         """
-        max_size_mb = app.config["MAX_CONTENT_LENGTH"] // (1024 * 1024)
-        message = f"The file is too large. The maximum size is {max_size_mb} MB."
+        max_size_mb = Attachment.MAX_FILE_SIZE // (1024 * 1024)
+        message = (f"The upload is too large. Each file can be {max_size_mb} MB at most, "
+                   f"with {Attachment.MAX_ATTACHMENTS} files per incident.")
         flash(message, "error")
         return redirect(previous_page())

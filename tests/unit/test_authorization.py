@@ -15,6 +15,7 @@ from app.services.authorization import (
     CLOSE_INCIDENT,
     COMMENT_INCIDENT,
     DOWNLOAD_ATTACHMENT,
+    EDIT_INCIDENT,
     LIST_ALL_INCIDENTS,
     LIST_INCIDENTS,
     MANAGE_USERS,
@@ -149,3 +150,33 @@ def test_require_answers_403_when_there_is_no_object_only_the_role(people):
 def test_access_denied_is_not_a_permission_error():
     # If it were, the old handler (flash + redirect to the Referer) would catch it.
     assert not issubclass(AccessDeniedError, PermissionError)
+
+
+# who -> can edit, for an incident that is "free" (no analyst), "taken" (assigned to "analyst") or closed.
+EDIT_MATRIX = {
+    ("creator", "free"): True,
+    ("creator", "taken"): True,
+    ("analyst", "taken"): True,
+    ("analyst", "free"): False,         # not assigned to it yet
+    ("other_analyst", "taken"): False,  # an analyst who is not the assigned one
+    ("other", "free"): False,
+    ("other", "taken"): False,
+    ("admin", "taken"): False,
+}
+
+
+@pytest.mark.parametrize("who, kind", EDIT_MATRIX)
+def test_edit_is_only_for_the_creator_and_the_assigned_analyst(people, incidents, who, kind):
+    assert authorize(people[who], EDIT_INCIDENT, incidents[kind]) is EDIT_MATRIX[(who, kind)]
+
+
+@pytest.mark.parametrize("who", ["creator", "analyst", "other_analyst", "other", "admin"])
+def test_nobody_can_edit_a_closed_incident(people, incidents, who):
+    incidents["taken"].close()
+
+    assert authorize(people[who], EDIT_INCIDENT, incidents["taken"]) is False
+
+
+def test_edit_without_an_incident_or_without_a_user_is_denied(people, incidents):
+    assert authorize(people["creator"], EDIT_INCIDENT) is False
+    assert authorize(None, EDIT_INCIDENT, incidents["free"]) is False

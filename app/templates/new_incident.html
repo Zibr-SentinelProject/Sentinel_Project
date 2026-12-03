@@ -36,11 +36,12 @@
           <p class="hint">The server will automatically save the page title when the incident is created.</p>
         </div>
         <div class="field">
-          <label for="file">Attachment <span class="optional">(optional, can only be added now)</span></label>
-          <label class="dropzone" for="file">
-            <span id="file-name">Click to choose a file</span>
-            <input type="file" id="file" name="file">
+          <label for="files">Attachments <span class="optional">(optional, can only be added now)</span></label>
+          <label class="dropzone" for="files">
+            <span id="file-name">Click to choose files</span>
+            <input type="file" id="files" name="files" multiple>
           </label>
+          <p class="hint">Up to {{ max_files }} files, {{ max_size_mb }} MB each: text or log, PDF, PNG, JPEG or pcap.</p>
         </div>
         <div class="form-actions">
           <a href="/incidents">Cancel</a>
@@ -49,9 +50,11 @@
       </form>
 
       <script>
-        // Shows the name of the chosen file in the upload area.
-        document.getElementById("file").addEventListener("change", function () {
-          document.getElementById("file-name").textContent = this.files.length ? this.files[0].name : "Click to choose a file";
+        // Shows the names of the chosen files in the upload area.
+        document.getElementById("files").addEventListener("change", function () {
+          const names = Array.from(this.files).map(function (file) { return file.name; });
+          // textContent: the names are shown as text, never read as HTML.
+          document.getElementById("file-name").textContent = names.length ? names.join(", ") : "Click to choose files";
         });
       </script>
     </div>
