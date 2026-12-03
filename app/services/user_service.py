@@ -2,10 +2,12 @@ from uuid import UUID
 
 from app.models.user import Employee, ROLE_CLASSES, User
 from app.services.authorization import BE_ASSIGNEE, MANAGE_USERS, authorize, require
-from app.utils.security import hash_password, verify_password
+from app.utils.security import MAX_PASSWORD_BYTES, hash_password, verify_password
 
 MIN_PASSWORD_LENGTH = 8
-MAX_PASSWORD_BYTES = 72
+# Same sizes as the columns of the user table (see init.sql).
+MAX_NAME_LENGTH = 100
+MAX_EMAIL_LENGTH = 255
 
 _DUMMY_HASH = hash_password("potato_team")
 
@@ -49,6 +51,7 @@ class UserService:
     def register(self, name: str, email: str, password: str):
         """Anyone can register, but the account is always an employee.
         Only whoever manages the users can choose another role (see create_user)."""
+        self._check_name_and_email(name, email)
         self._check_email_is_free(email)
         self._check_password_is_valid(password)
         pass_hashed = hash_password(password)
@@ -65,6 +68,7 @@ class UserService:
         require(person, MANAGE_USERS)
         if role not in ROLE_CLASSES:
             raise ValueError("Invalid role")
+        self._check_name_and_email(name, email)
         self._check_email_is_free(email)
         self._check_password_is_valid(password)
 
@@ -127,6 +131,15 @@ class UserService:
             raise ValueError(
                 f"Password must be at most {MAX_PASSWORD_BYTES} bytes"
             )
+
+    def _check_name_and_email(self, name: str, email: str):
+        """The name and the email are required and must fit in the database."""
+        if not (name or "").strip():
+            raise ValueError("The name is required")
+        if len(name) > MAX_NAME_LENGTH:
+            raise ValueError(f"The name must be at most {MAX_NAME_LENGTH} characters")
+        if len(email or "") > MAX_EMAIL_LENGTH:
+            raise ValueError(f"The email must be at most {MAX_EMAIL_LENGTH} characters")
 
     def _check_email_is_free(self, email: str):
         """Two accounts cannot share an email (used by register and create_user)."""
