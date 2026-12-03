@@ -4,7 +4,9 @@ Usage (make a backup of the database and of the attachments folder first):
     python migrate_attachments.py
     docker compose run --rm web python migrate_attachments.py
 
-It can be run more than once. For each old attachment it:
+It can be run more than once. First it converts every table to utf8mb4 (accents and emoji).
+Accounts are not migrated: passwords and roles stay as they were.
+Then, for each old attachment it:
     1. Adds the missing columns (stored_name, file_info, uploader_id, uploaded_at).
     2. Sets the uploader to the creator of the incident and the date to the day it was opened
        (files could only be attached when the incident was created).
@@ -24,6 +26,9 @@ from app.utils.security import validate_attachment
 
 # Type given to a file that does not pass today's checks: it can only be downloaded, like every attachment.
 UNKNOWN_TYPE = "application/octet-stream"
+
+# The tables of init.sql. In an older database they may use a charset that cannot store emoji.
+TABLES = ("user", "con_severity", "con_state", "incident", "comment", "attachment")
 
 
 def search_folders() -> list:
@@ -144,14 +149,22 @@ def fill_file_info(connection, cursor):
         connection.commit()
 
 
+def convert_to_utf8mb4(cursor):
+    """Converts every table (and the text already saved in it) to utf8mb4. Running it again changes nothing."""
+    for table in TABLES:
+        # The names come from the fixed list above (a table name cannot be a %s parameter).
+        cursor.execute(f"ALTER TABLE {table} CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
+
+
 def migrate(connection) -> list:
-    """Migrates the whole table.
+    """Converts the tables to utf8mb4 and migrates the attachments.
 
     Returns:
         list: The warnings (files that need a look)
     """
     warnings = []
     with connection.cursor(DictCursor) as cursor:
+        convert_to_utf8mb4(cursor)
         cursor.execute("ALTER TABLE attachment ADD COLUMN IF NOT EXISTS stored_name VARCHAR(255) NULL")
         cursor.execute("ALTER TABLE attachment ADD COLUMN IF NOT EXISTS file_info VARCHAR(500) NULL")
         cursor.execute("ALTER TABLE attachment ADD COLUMN IF NOT EXISTS uploader_id UUID NULL")
