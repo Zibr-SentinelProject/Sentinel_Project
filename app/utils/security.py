@@ -1,6 +1,13 @@
 from pathlib import Path
+from urllib.parse import urlparse
 
 import bcrypt
+
+# bcrypt only reads the first 72 bytes of a password (version 5 raises an error for longer ones).
+MAX_PASSWORD_BYTES = 72
+
+# The only kinds of link the app visits or shows as clickable.
+WEB_SCHEMES = ("http", "https")
 
 # Whitelist of the files that can be uploaded: extension -> (type we store, valid first bytes).
 # Anything not listed here is rejected (a whitelist, never a blacklist).
@@ -45,15 +52,38 @@ def verify_password(password:str, hashed:str)->bool:
         password (str): The password in plain text, as typed by the user
         hashed (str): The hash stored in the database
 
-    Raises:
-        ValueError: If hashed is not a valid bcrypt hash (e.g. a plain-text password in the database)
+    Returns:
+        bool: True if the password matches the hash. False if it does not, and also if there is no
+            password, if it is longer than MAX_PASSWORD_BYTES or if hashed is not a bcrypt hash.
+            It never raises for these, so no message of the library reaches the user.
+    """
+    password_bytes = (password or "").encode('utf-8')
+    if not password_bytes or len(password_bytes) > MAX_PASSWORD_BYTES:
+        return False
+    try:
+        return bcrypt.checkpw(password_bytes, hashed.encode('utf-8'))
+    except ValueError:
+        # The stored value is not a bcrypt hash (e.g. an old plain-text password).
+        return False
+
+
+def is_web_url(url: str) -> bool:
+    """Tells if a link is a normal web address.
+
+    Other schemes are rejected: "javascript:" would run code when clicked and "file:" would read the
+    disk of the server. It does not check where the address points to.
+
+    Args:
+        url (str): The link written by the user
 
     Returns:
-        bool: True if the password matches the hash
+        bool: True only for http:// or https:// links with a host
     """
-    password_bytes = password.encode('utf-8')
-    hashed_bytes = hashed.encode('utf-8')
-    return bcrypt.checkpw(password_bytes, hashed_bytes)
+    try:
+        parts = urlparse(url or "")
+    except ValueError:
+        return False
+    return parts.scheme in WEB_SCHEMES and bool(parts.netloc)
 
 def validate_attachment(filename: str, content: bytes) -> str | None:
     """Checks that the extension is allowed and that the real content matches it (magic bytes).
