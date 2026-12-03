@@ -74,8 +74,8 @@ def authorize(user, action: str, incident=None) -> bool:
 class AccessDeniedError(Exception):
     """A logged-in user is not allowed to do the action.
 
-    It is not a PermissionError on purpose: the app answers it with its own error page (see
-    register_error_handlers) and not with the flash + redirect used for PermissionError.
+    It is not a PermissionError on purpose: that one belongs to the operating system (e.g. a folder
+    that cannot be written). The app answers this one with its own error page (see register_error_handlers).
     Someone who is not logged in never gets here: the login check comes first.
 
     Attributes:
