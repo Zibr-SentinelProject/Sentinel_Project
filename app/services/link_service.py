@@ -1,5 +1,7 @@
 from urllib.request import Request, urlopen
 
+from app.utils.security import is_web_url
+
 DEFAULT_TITLE = "No title"
 
 # Some sites (WAF) reject Python's default user-agent with a 406, so we imitate a browser.
@@ -13,6 +15,9 @@ BROWSER_HEADERS = {
 
 def fetch_page_title(url: str):
     """The server downloads the page and returns its <title>"""
+    # urlopen also reads "file://" (the disk of the server), so only web links get that far.
+    if not is_web_url(url):
+        return DEFAULT_TITLE
     try:
         with urlopen(Request(url, headers=BROWSER_HEADERS), timeout=5) as response:
             html = response.read(100_000).decode("utf-8", errors="ignore")
