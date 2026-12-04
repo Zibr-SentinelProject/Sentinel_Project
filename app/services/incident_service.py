@@ -60,17 +60,19 @@ class IncidentService:
             incident.source_url = source_url
             incident.source_title = fetch_page_title(source_url)
 
-        saved = []
         try:
-            for attachment, (_, content) in zip(incident.attachments, files):
+            # The files and the attachments are in the same order: number 0 goes with number 0, and so on.
+            for number in range(len(files)):
+                attachment = incident.attachments[number]
+                content = files[number][1]  # each file is (name, content)
                 attachment.save_file(content)
-                saved.append(attachment)
                 # Only after saving: `file` reads it from its internal path.
                 attachment.file_info = describe_file(attachment)
             return self.incident_repo.create(incident)
         except Exception:
             # If something could not be saved, we don't leave any file orphaned.
-            for attachment in saved:
+            # remove_file does nothing for the files that were never written.
+            for attachment in incident.attachments:
                 attachment.remove_file()
             raise
 
@@ -96,7 +98,7 @@ class IncidentService:
         """Checks every file and creates its Attachment. Nothing is written to disk here.
 
         Raises:
-            ValueError: With the name of the first file that fails and the reason
+            ValueError: With the first file that fails and the reason
 
         Returns:
             list: One Attachment for each file, in the same order
@@ -105,40 +107,46 @@ class IncidentService:
             raise ValueError(f"You can attach at most {Attachment.MAX_ATTACHMENTS} files")
 
         attachments = []
+        # position counts 1, 2, 3... to say which file failed when its name cannot be shown.
         for position, (filename, content) in enumerate(files, start=1):
-            name = Attachment.clean_filename(filename)
-            if not name or len(name) > Attachment.MAX_FILENAME_LENGTH or not name.isprintable():
-                # The name itself is the problem, so the file is named by its position.
-                raise ValueError(f"File {position}: the name is empty, too long or has invalid characters")
-
-            problem = self._file_problem(name, content)
-            if problem:
-                raise ValueError(f'"{name}": {problem}')
-
-            filetype = validate_attachment(name, content)
-            # The uploader is the logged-in user, never a value sent by the browser.
-            attachment = Attachment(incident.id, name, filetype, len(content), uploader_id=user.id)
+            attachment = self._check_file(user, incident, position, filename, content)
             attachments.append(attachment)
         return attachments
 
-    def _file_problem(self, filename: str, content: bytes):
-        """Tells why a file cannot be accepted.
+    def _check_file(self, user: User, incident: Incident, position: int, filename: str, content: bytes):
+        """Checks one file, one rule after another. The first rule that fails stops everything.
+
+        Raises:
+            ValueError: With the file and the reason
 
         Returns:
-            str: The reason, or None if the file is accepted
+            Attachment: The attachment of a file that passed every rule
         """
-        if not content:
-            return "the file is empty"
+        # 1. The name, without folders
+        name = Attachment.clean_filename(filename)
+        if not Attachment.is_valid_name(name):
+            raise ValueError(f"File {position}: the name is empty, too long or has invalid characters")
+
+        # 2. The size
+        if len(content) == 0:
+            raise ValueError(f'"{name}": the file is empty')
         if len(content) > Attachment.MAX_FILE_SIZE:
             max_size_mb = Attachment.MAX_FILE_SIZE // (1024 * 1024)
-            return f"the file is bigger than {max_size_mb} MB"
-        extension = Path(filename).suffix.lower().lstrip(".")
+            raise ValueError(f'"{name}": the file is bigger than {max_size_mb} MB')
+
+        # 3. The extension must be in the list of allowed ones
+        extension = Path(name).suffix.lower().lstrip(".")
         if extension not in ALLOWED_TYPES:
             allowed = ", ".join(ALLOWED_TYPES)
-            return f"this type of file is not allowed (allowed: {allowed})"
-        if validate_attachment(filename, content) is None:
-            return "the content does not match the extension"
-        return None
+            raise ValueError(f'"{name}": this type of file is not allowed (allowed: {allowed})')
+
+        # 4. The content must be what the extension says. The type never comes from the browser.
+        filetype = validate_attachment(name, content)
+        if filetype is None:
+            raise ValueError(f'"{name}": the content does not match the extension')
+
+        # The uploader is the logged-in user, never a value sent by the browser.
+        return Attachment(incident.id, name, filetype, len(content), uploader_id=user.id)
 
     def list_incidents(self, user: User, text: str = None, severity: str = None, state: str = None,
                        date_from: str = None, date_to: str = None, sort: str = None, direction: str = None):

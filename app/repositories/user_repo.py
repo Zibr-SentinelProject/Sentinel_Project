@@ -5,18 +5,18 @@ from app.repositories.abc_repo import RepositoryABC
 from app.models.user import User, ROLE_CLASSES
 
 class UserRepository(RepositoryABC):
-    """Saves and reads the users (analysts and employees) in the database."""
+    """Saves and reads the users (employees, analysts and admins) in the database."""
 
     def _row_to_user(self,row: dict) -> User:
-        """Turns a database row into an Analyst or an Employee.
+        """Turns a database row into an Employee, an Analyst or an Admin.
 
         Args:
             row (dict): The row of the user table
 
         Returns:
-            User: An Analyst or an Employee, depending on the role of the row
+            User: An Employee, an Analyst or an Admin, depending on the role of the row
         """
-        # The role column decides whether we return an Analyst or an Employee.
+        # The role column decides which class we return.
         user_class = ROLE_CLASSES[row["role"]]
         return user_class(
             id=UUID(str(row["id"])),
@@ -54,7 +54,9 @@ class UserRepository(RepositoryABC):
         with self.db_connection.cursor(DictCursor) as cursor:
             cursor.execute(query, (user_id,))
             result = cursor.fetchone()
-        return self._row_to_user(result) if result else None
+        if result is None:
+            return None
+        return self._row_to_user(result)
 
     def get_by_email(self, email: str):
         """Gets one user by its email. It is used to log in and to check that an email is not repeated.
@@ -69,7 +71,9 @@ class UserRepository(RepositoryABC):
         with self.db_connection.cursor(DictCursor) as cursor:
             cursor.execute(query, (email,))
             result = cursor.fetchone()
-        return self._row_to_user(result) if result else None
+        if result is None:
+            return None
+        return self._row_to_user(result)
 
     def create(self, new_user: User):
         """Saves a user in the database, with its role.
@@ -126,7 +130,7 @@ class UserRepository(RepositoryABC):
 
         Args:
             id (UUID): The UUID of the user
-            role (str): The new role (ANALYST or EMPLOYEE)
+            role (str): The new role (EMPLOYEE, ANALYST or ADMIN)
         """
         query = "UPDATE user SET role = %s WHERE id = %s"
         try:

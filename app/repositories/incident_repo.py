@@ -54,11 +54,14 @@ class IncidentRepository (RepositoryABC):
             Incident: The incident built from the row
         """
         # analyst_id is NULL while the ticket has no assigned analyst.
-        analyst_id = row["analyst_id"]
+        analyst_id = None
+        if row["analyst_id"]:
+            analyst_id = UUID(str(row["analyst_id"]))
+
         return Incident(
             id=UUID(str(row["id"])),
             user_id=UUID(str(row["user_id"])),
-            analyst_id=UUID(str(analyst_id)) if analyst_id else None,
+            analyst_id=analyst_id,
             user_name=row.get("user_name"),
             analyst_name=row.get("analyst_name"),
             source_url=row.get("source_url"),
@@ -238,6 +241,11 @@ class IncidentRepository (RepositoryABC):
         incident = self._row_to_incident(result)
         incident.attachments = self._get_attachments(incident.id)
         return incident
+
+    # --- Attachments ---
+    # They live here because they are saved together with their incident (see create).
+    # _get_attachments gives ALL the files of one incident (for its page), and
+    # get_attachment gives ONE file by its own id (to download it).
 
     def _get_attachments(self, incident_id: UUID):
         """Gets the files of an incident.
