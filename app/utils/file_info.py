@@ -1,12 +1,11 @@
-"""Describes an uploaded file with the `file` program, without a shell.
+"""Describes uploaded files with the `file` program.
 
 Security rules:
-    - The command is a list of arguments and there is no shell, so nothing is read as a command.
-    - Only the internal path of the attachment is passed (folder + id), never the original name.
-    - "--" ends the options: whatever comes after it is a file, even if it starts with "-".
-    - It has a time limit.
-The output can contain text taken from the file itself, so it must be treated as user data
-(the templates escape it).
+    - Argument list without a shell.
+    - Only the internal path (folder + id), never the original name.
+    - "--" ends the options.
+    - Timeout.
+The output may include data from the file, so it is untrusted (templates escape it).
 """
 import logging
 import subprocess
@@ -20,16 +19,13 @@ NOT_AVAILABLE = "Not available"
 
 
 def describe_file(attachment) -> str:
-    """Runs `file` on the saved file of an attachment.
-
-    It receives the Attachment and not a path or a name, so only the internal path can be used.
-    A failure here is not important enough to reject the upload: it is written in the log.
+    """Runs `file` on the saved file of an attachment. Failures are logged and do not reject the upload.
 
     Args:
-        attachment (Attachment): An attachment whose file is already saved on disk
+        attachment (Attachment): An attachment already saved on disk.
 
     Returns:
-        str: What `file` says (at most MAX_INFO_LENGTH characters), or NOT_AVAILABLE if it could not run
+        str: The description (up to MAX_INFO_LENGTH characters), or NOT_AVAILABLE.
     """
     path = attachment.path.resolve()
     if not path.is_file():
@@ -57,8 +53,16 @@ def describe_file(attachment) -> str:
 
 
 def _clean_output(output: str) -> str:
-    """Leaves one line of printable characters, not longer than MAX_INFO_LENGTH."""
-    printable = "".join(character if character.isprintable() else " " for character in output)
-    one_line = " ".join(printable.split())
-    short = one_line[:MAX_INFO_LENGTH]
-    return short or NOT_AVAILABLE
+    """Reduces the output to one line of printable characters, up to MAX_INFO_LENGTH."""
+    clean = ""
+    for character in output:
+        if character.isprintable():
+            clean = clean + character
+        else:
+            clean = clean + " "     # line breaks and control characters become a space
+
+    # split/join leaves a single space between words.
+    one_line = " ".join(clean.split())
+    if one_line == "":
+        return NOT_AVAILABLE
+    return one_line[:MAX_INFO_LENGTH]

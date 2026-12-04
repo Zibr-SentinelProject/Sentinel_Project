@@ -26,40 +26,41 @@ ALLOWED_TYPES = {
     "log": ("text/plain", None),
 }
 
-@staticmethod
-def hash_password (password: str) -> str:
-    """Hashes a password with bcrypt, using a new random salt each time.
-
-    The same password gives a different hash on every call, so hashes can only be compared
-    with verify_password, never with ==.
+def hash_password(password: str) -> str:
+    """Returns the bcrypt hash of a password, with a new random salt on each call.
 
     Args:
-        password (str): The password in plain text
+        password (str): Plain text password.
 
     Returns:
-        str: The bcrypt hash, safe to store in the database
+        str: The hash to store. Compare it only with verify_password.
     """
     password_bytes = password.encode('utf-8')
     salt = bcrypt.gensalt()
     hashed = bcrypt.hashpw(password_bytes, salt)
     return hashed.decode('utf-8')
 
-@staticmethod
-def verify_password(password:str, hashed:str)->bool:
-    """Checks a password against a bcrypt hash.
+
+def verify_password(password: str, hashed: str) -> bool:
+    """Verifies a password against a bcrypt hash. Invalid input never raises.
 
     Args:
-        password (str): The password in plain text, as typed by the user
-        hashed (str): The hash stored in the database
+        password (str): Plain text password.
+        hashed (str): Stored hash.
 
     Returns:
-        bool: True if the password matches the hash. False if it does not, and also if there is no
-            password, if it is longer than MAX_PASSWORD_BYTES or if hashed is not a bcrypt hash.
-            It never raises for these, so no message of the library reaches the user.
+        bool: False if it does not match, if the password is empty or longer than
+            MAX_PASSWORD_BYTES, or if hashed is not a bcrypt hash.
     """
-    password_bytes = (password or "").encode('utf-8')
-    if not password_bytes or len(password_bytes) > MAX_PASSWORD_BYTES:
+    # No password typed: it can never be right.
+    if password is None or password == "":
         return False
+
+    # bcrypt cannot check a longer password.
+    password_bytes = password.encode('utf-8')
+    if len(password_bytes) > MAX_PASSWORD_BYTES:
+        return False
+
     try:
         return bcrypt.checkpw(password_bytes, hashed.encode('utf-8'))
     except ValueError:
@@ -68,60 +69,65 @@ def verify_password(password:str, hashed:str)->bool:
 
 
 def is_web_url(url: str) -> bool:
-    """True only for web links (http:// or https://).
+    """Checks that a URL uses http or https and has a host.
 
-    Other links are dangerous: "javascript:" runs code and "file:" reads files of the server.
-    Internal web addresses are not blocked.
+    Rejects schemes such as "javascript:" or "file:". Internal addresses are not blocked.
 
     Args:
-        url (str): The link written by the user
+        url (str): The URL to check.
 
     Returns:
-        bool: True if it is a web link
+        bool: True if it is a web URL.
     """
     try:
         parts = urlparse(url or "")
     except ValueError:
         return False
-    return parts.scheme in WEB_SCHEMES and bool(parts.netloc)
+    # Only http and https: "javascript:" or "file:" stop here.
+    if parts.scheme not in WEB_SCHEMES:
+        return False
+
+    # hostname is the name of the server: an address like "https://:80" has none.
+    if parts.hostname is None:
+        return False
+    return True
+
 
 def validate_attachment(filename: str, content: bytes) -> str | None:
-    """Checks that the extension is allowed and that the real content matches it (magic bytes).
+    """Validates a file by its extension and its content (magic bytes).
 
-    It returns the MIME type, NOT the extension: "foto.png" -> "image/png", "foto.jpg" -> "image/jpeg",
-    "app.log" -> "text/plain". The extension is only used to find the row of ALLOWED_TYPES.
-    The type sent by the browser is never used: it is chosen by the user.
+    The type sent by the browser is never used.
 
     Args:
-        filename (str): The original name of the file, only used to read its extension
-        content (bytes): The content of the file
+        filename (str): Original file name, used only for its extension.
+        content (bytes): File content.
 
     Returns:
-        str | None: The MIME type to store in the DB (first value of the row in ALLOWED_TYPES),
-            or None if the file is not accepted. None counts as False, so "if not ..." also works.
+        str | None: The MIME type to store, or None if the file is rejected.
     """
-    # Step 1: the extension must be in the whitelist. "captura" (no extension) or "page.html" stop here.
-    # Path.suffix only looks at the last extension ("a.php.png" -> ".png"), the one the OS uses to open it.
-    extension = Path(filename).suffix.lower().lstrip(".")
-    if extension not in ALLOWED_TYPES or not content:
+    # Only the last extension counts: "a.php.PNG" gives "png".
+    suffix = Path(filename).suffix              # ".PNG"
+    extension = suffix.lower().lstrip(".")      # "png"
+
+    if extension not in ALLOWED_TYPES:          # the type is not allowed
+        return None
+    if len(content) == 0:                       # the file is empty
         return None
 
-    # The row of the table gives the two things we need, e.g. "png" -> ("image/png", (b"\x89PNG...",)):
-    # filetype = the MIME type we return if the file is valid; signatures = how its content must start.
+    # From the table: the type to save, and the bytes the file must start with.
     filetype, signatures = ALLOWED_TYPES[extension]
 
-    # Step 2: the content must match the extension. "evil.png" with HTML inside stops here.
+    # Text files have no fixed start: they must be readable as UTF-8 text.
     if signatures is None:
-        # Plain text has no signature: it must be valid UTF-8 and have no null bytes (binary files do).
+        if b"\x00" in content:          # binary files have null bytes
+            return None
         try:
             content.decode("utf-8")
         except UnicodeDecodeError:
             return None
-        if b"\x00" in content:
-            return None
-    # startswith accepts a tuple: True if the content starts with any of the signatures.
-    elif not content.startswith(signatures):
-        return None
+        return filetype
 
-    # Both steps passed: we return the MIME type of the table (e.g. "image/png"), never the extension.
+    # The other files must start with the bytes of their type ("evil.png" with HTML inside fails here).
+    if not content.startswith(signatures):
+        return None
     return filetype

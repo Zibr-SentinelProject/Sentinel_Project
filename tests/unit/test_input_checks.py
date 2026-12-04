@@ -37,6 +37,7 @@ def test_a_stored_value_that_is_not_a_hash_never_matches():
     ("data:text/html,x", False),
     ("//example.com", False),
     ("http://[", False),
+    ("https://:80", False),
     (None, False),
 ])
 def test_only_web_links_are_accepted(url, expected):
