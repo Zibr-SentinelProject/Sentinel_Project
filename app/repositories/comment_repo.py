@@ -1,4 +1,3 @@
-#Example of how Dani an Yaxche should name their repositories.
 from uuid import UUID
 
 from pymysql import MySQLError

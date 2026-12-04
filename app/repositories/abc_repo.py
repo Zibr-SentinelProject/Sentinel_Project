@@ -30,7 +30,6 @@ class RepositoryABC(ABC):
         """Saves a new entity. Subclasses must implement it."""
         raise NotImplementedError("Subclasses must implement this method.")
 
-#TODO Check if the update with passing the id
     @abstractmethod
     def update(self, id, entity):
         """Updates an existing entity. Subclasses must implement it."""
