@@ -12,6 +12,9 @@ from app.services.factory import get_user_service
 
 main_bp = Blueprint("main", __name__)
 
+# Shown to the user for any unexpected error; the detail only goes to the log.
+GENERIC_ERROR = "Something went wrong. Please try again later."
+
 
 @main_bp.get("/")
 def index():
@@ -20,7 +23,7 @@ def index():
 
 
 def current_user():
-    """Return the session user, or None if nobody is logged in."""
+    """Returns the authenticated user of the session, or None."""
     user_id = session.get("user_id")
     if user_id is None:
         return None
@@ -33,33 +36,24 @@ def current_user():
 
 
 def requires_permission(action):
-    """Protects a route that is not about one object (e.g. /users): login first, then the permission.
+    """Decorator for routes not tied to one object: requires login and a permission.
 
-    It is a decorator with a parameter, so it is built in three layers:
-        1. requires_permission(action) remembers WHICH permission is needed.
-        2. decorator(view) receives the route function and returns the protected version of it.
-        3. wrapper(...) is that protected version: it runs on EVERY request, before the route.
-    Layers 1 and 2 run once, when the app starts. Only layer 3 runs on each visit.
-
-    What the wrapper does on each request, in order:
-        - Nobody logged in -> redirect to the login. The route does not run.
-        - Logged in but without permission -> require raises AccessDeniedError, and the
-          error handler answers with the error page. The route does not run.
-        - Logged in and allowed -> the route runs and receives the user as its first
-          argument, so it does not have to look the user up again.
-
-    Usage (the route decorator goes first, the permission right under it):
+    The route receives the authenticated user as its first argument. Usage:
         @bp.route("/users")
         @requires_permission(MANAGE_USERS)
-        def list_users(user):
-            ...
+        def list_users(user): ...
 
     Args:
-        action (str): The permission to check, one of the constants of app.services.authorization.
+        action (str): An action constant of app.services.authorization.
+
+    Returns:
+        function: The decorator.
     """
+    # decorator receives the route function and returns a protected version of it.
     def decorator(view):
         # wraps keeps the name of the original route; Flask needs a different name for each one.
         @wraps(view)
+        # wrapper is that protected version: it runs on every request, before the route.
         def wrapper(*args, **kwargs):
             # 1. Who is logged in? (None if nobody)
             user = current_user()
@@ -74,33 +68,43 @@ def requires_permission(action):
 
 
 def previous_page():
-    """The page the user came from, only if it is a page of this same app; otherwise the incidents.
-
-    The Referer header is written by whoever sent the request (for example a form on another site),
-    so it cannot be trusted as a destination: redirecting to it would send the user to any site.
+    """Returns a safe redirect target taken from the Referer header, which is untrusted.
 
     Returns:
-        str: A path of this app (with its query string), never a full url.
+        str: A path of this app with its query string, or "/incidents". Never a full URL.
     """
-    referrer = urlparse(request.referrer or "")
-    same_site = referrer.netloc == request.host
-    # "//host" or "/\host" start with "/" but make the browser leave the site.
-    safe_path = referrer.path.startswith("/") and not referrer.path.startswith("//") and "\\" not in referrer.path
-    if not (same_site and safe_path):
+    try:
+        referrer = urlparse(request.referrer or "")
+    except ValueError:
+        # The header is not a valid address.
         return "/incidents"
-    return referrer.path + (f"?{referrer.query}" if referrer.query else "")
+
+    # 1. It must be a page of this app.
+    if referrer.netloc != request.host:
+        return "/incidents"
+
+    # 2. The path must start with one "/". With "//" or "\" the browser would leave the site.
+    if not referrer.path.startswith("/"):
+        return "/incidents"
+    if referrer.path.startswith("//") or "\\" in referrer.path:
+        return "/incidents"
+
+    # 3. Keep the filters of the address, if it had any.
+    if referrer.query:
+        return referrer.path + "?" + referrer.query
+    return referrer.path
 
 
 def register_error_handlers(app):
-    """Services raise exceptions; here we turn them into a flashed message for the whole app."""
+    """Registers the error handlers that turn exceptions into HTTP responses."""
 
     @app.errorhandler(AccessDeniedError)
     def access_denied(error):
-        """A logged-in user is not allowed (AccessDeniedError): the error page itself, with the code chosen in require.
-
-        It never redirects, so nothing from the request (like the Referer header) decides where the user goes.
-        """
-        message = "Not found" if error.status == 404 else "Forbidden"
+        """Renders the error page with the status chosen by require(). It never redirects."""
+        if error.status == 404:
+            message = "Not found"
+        else:
+            message = "Forbidden"
         return render_template("error.html", status=error.status, message=message), error.status
 
     def back_with_error(error):
@@ -109,37 +113,32 @@ def register_error_handlers(app):
         flash(str(error), "error")
         return redirect(previous_page())
 
+    # 404: a missing object (LookupError) or a missing page or file (404). Same page as a denied incident.
+    @app.errorhandler(404)
     @app.errorhandler(LookupError)
     def not_found(error):
-        """Something does not exist (LookupError): the same 404 page as a denied incident, never a redirect."""
+        """Renders the 404 page."""
         return render_template("error.html", status=404, message="Not found"), 404
 
     @app.errorhandler(MySQLError)
     def database_failed(error):
-        """The database failed (login, register, comments...): a generic page for the user.
-
-        The detail (SQL error code and message) is only written in the server log, never on the page.
-        Handling it here also means the debug page of Flask (which shows the code) does not appear for it.
-        """
+        """Logs a database error and renders a generic 500 page, also in debug mode."""
         current_app.logger.error("Database error on %s %s", request.method, request.path, exc_info=error)
-        return render_template("error.html", status=500, message="Something went wrong. Please try again later."), 500
+        return render_template("error.html", status=500, message=GENERIC_ERROR), 500
 
     @app.errorhandler(500)
     def server_failed(error):
-        """Any other unexpected error: the same generic page. Flask already logged the detail."""
-        return render_template("error.html", status=500, message="Something went wrong. Please try again later."), 500
+        """Renders the generic 500 page. Flask has already logged the detail."""
+        return render_template("error.html", status=500, message=GENERIC_ERROR), 500
 
     @app.errorhandler(ValueError)
     def bad_request(error):
-        """The data sent is not valid (ValueError)."""
+        """Flashes the message of an invalid input and redirects back."""
         return back_with_error(error)
 
     @app.errorhandler(RequestEntityTooLarge)
     def file_too_large(error):
-        """The request is bigger than MAX_CONTENT_LENGTH (413): Flask cut it before reading it.
-
-        str(error) would be the generic Werkzeug text, so we flash our own clear message.
-        """
+        """Handles a request over MAX_CONTENT_LENGTH (413) with a clear message."""
         max_size_mb = Attachment.MAX_FILE_SIZE // (1024 * 1024)
         message = (f"The upload is too large. Each file can be {max_size_mb} MB at most, "
                    f"with {Attachment.MAX_ATTACHMENTS} files per incident.")

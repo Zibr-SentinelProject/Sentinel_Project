@@ -1,4 +1,6 @@
-"""What the user sees on the incident list: the Clear link, the saved severity and a failed search."""
+"""What the user sees: the Clear link, the saved severity, a failed search, a missing file and a bad analyst id."""
+from io import BytesIO
+
 from app.repositories.abc_repo import RepositoryError
 
 
@@ -37,6 +39,19 @@ def test_a_failed_search_shows_a_generic_message(client, login, incidents, monke
 
     assert "The incidents could not be loaded. Please try again later." in page
     assert "No incidents to show" not in page
+
+
+def test_a_file_missing_on_disk_shows_the_app_404_page(client, login, incidents):
+    login("ana@example.com")
+    client.post("/incidents/new", content_type="multipart/form-data",
+                data={"title": "t", "description": "d", "severity": "1", "files": (BytesIO(b"hola"), "a.txt")})
+    attachment = incidents.incidents[-1].attachments[0]
+    attachment.remove_file()
+
+    response = client.get(f"/attachments/{attachment.id}")
+
+    assert response.status_code == 404
+    assert "Back to incidents" in response.text
 
 
 def test_an_invalid_analyst_id_gives_our_message(client, login, incidents):

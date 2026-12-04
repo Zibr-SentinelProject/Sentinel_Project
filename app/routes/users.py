@@ -41,10 +41,7 @@ users_bp = Blueprint("users", __name__)
 @users_bp.get("/users")
 @requires_permission(MANAGE_USERS)
 def list_users(user):
-    """Shows the list of users. Only whoever manages the users can see it.
-
-    If the user is not logged in, it goes to the login; without permission it answers 403.
-    """
+    """Lists the users. Requires MANAGE_USERS (otherwise 403)."""
     users = get_user_service().list_users(user)
     return render_template("users.html", user=user, users=users, roles=ROLE_CLASSES)
 
@@ -52,14 +49,11 @@ def list_users(user):
 @users_bp.post("/users/<uuid:user_id>/role")
 @requires_permission(MANAGE_USERS)
 def change_role(user, user_id):
-    """Changes the role of a user to the one chosen in the form. Only whoever manages the users can do it.
-
-    If the user is not logged in, it goes to the login; without permission it answers 403.
-    The role is checked against ROLE_CLASSES in the service. When it works, it goes back to the list of users.
+    """Changes the role of a user. Requires MANAGE_USERS (otherwise 403).
 
     Args:
-        user (User): The logged-in user, given by requires_permission
-        user_id (UUID): The user to change, taken from the url
+        user (User): The authenticated user, given by requires_permission.
+        user_id (UUID): The target user, from the URL.
     """
     get_user_service().change_role(user, user_id, request.form.get("role"))
     return redirect("/users")

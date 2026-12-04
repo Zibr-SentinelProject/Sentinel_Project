@@ -27,24 +27,21 @@ incidents_bp = Blueprint("incidents", __name__)
 
 @incidents_bp.get("/incidents")
 def list_incidents():
-    """Shows the list of incidents, filtered and sorted with the parameters of the url.
+    """Lists the incidents, filtered and sorted by the query string. Requires login.
 
-    The parameters (all optional, and they can be combined, so the search can be bookmarked or shared):
-    q (text in the title or description), severity, state, date_from, date_to (YYYY-MM-DD),
-    sort (date, severity or title) and dir (ASC or DESC).
-
-    Analysts see all of them and employees only their own. The service checks every value,
-    so the route passes them as they come. If the database fails, a generic message is shown.
-    The severity chosen is saved in a cookie as the default filter.
-    If the user is not logged in, it goes to the login.
+    Optional parameters: q, severity, state, date_from, date_to (YYYY-MM-DD), sort and dir.
+    The chosen severity is stored in a cookie as the default filter.
     """
     user = current_user()
     if user is None:
         return redirect("/login")
 
     text = request.args.get("q", "")
-    # Without a severity in the URL, the default filter saved in the cookie is applied.
-    severity = request.args.get("severity", request.cookies.get("default_severity", ""))
+    # The severity of the URL wins. Without it, the one saved in the cookie is used.
+    if "severity" in request.args:
+        severity = request.args["severity"]
+    else:
+        severity = request.cookies.get("default_severity", "")
     state = request.args.get("state", "")
     date_from = request.args.get("date_from", "")
     date_to = request.args.get("date_to", "")
@@ -59,7 +56,7 @@ def list_incidents():
             date_from=date_from, date_to=date_to, sort=sort, direction=direction,
         )
     except RepositoryError as failure:
-        # The repository already wrote the detail in the log; the message of this error is safe to show.
+        # The detail is already in the log. This message is safe to show.
         incidents = []
         error = str(failure)
     response = make_response(render_template("incidents.html", user=user, incidents=incidents, text=text,
@@ -68,17 +65,20 @@ def list_incidents():
                                              can_manage_users=authorize(user, MANAGE_USERS)))
     # The severity chosen in the filter becomes the default for the next visits.
     if "severity" in request.args:
-        if not severity:
+        # The only values that can be saved, as text: "1" to "4".
+        allowed_values = [str(number) for number in service.ALLOWED_SEVERITIES]
+        if severity == "":
+            # "All severities" was chosen: forget the saved one.
             response.delete_cookie("default_severity")
-        elif severity in [str(allowed) for allowed in service.ALLOWED_SEVERITIES]:
-            # Only a valid value is remembered, so a crafted link cannot leave the list empty for a year.
+        elif severity in allowed_values:
+            # An invalid value is never saved, or the list would stay empty.
             response.set_cookie("default_severity", severity, max_age=COOKIE_ONE_YEAR)
     return response
 
 
 @incidents_bp.get("/incidents/new")
 def new_incident_page():
-    """Shows the form to report an incident. If the user is not logged in, it goes to the login."""
+    """Shows the form to report an incident. Requires login."""
     user = current_user()
     if user is None:
         return redirect("/login")
@@ -88,10 +88,7 @@ def new_incident_page():
 
 @incidents_bp.post("/incidents/new")
 def create_incident():
-    """Creates an incident with the data of the form (and the files, if there are any).
-
-    If the user is not logged in, it goes to the login. When it works, it goes to the list of incidents.
-    """
+    """Creates an incident from the form, with its files, and redirects to the list. Requires login."""
     user = current_user()
     if user is None:
         return redirect("/login")
@@ -115,12 +112,10 @@ def create_incident():
 
 @incidents_bp.get("/incidents/<uuid:incident_id>")
 def incident_detail(incident_id):
-    """Shows one incident with its comments.
-
-    Analysts also get the list of analysts to assign it. If the user is not logged in, it goes to the login.
+    """Shows an incident with its comments and the actions the user is authorized for. Requires login.
 
     Args:
-        incident_id (UUID): The incident, taken from the url
+        incident_id (UUID): The incident id, from the URL.
     """
     user = current_user()
     if user is None:
@@ -134,8 +129,10 @@ def incident_detail(incident_id):
     can_assign = authorize(user, ASSIGN_INCIDENT, incident)
     can_close = authorize(user, CLOSE_INCIDENT, incident)
     can_edit = authorize(user, EDIT_INCIDENT, incident)
-    # Only who can assign needs the list of users that can receive it.
-    analysts = get_user_service().list_assignable_users() if can_assign else []
+    # Only who can assign needs the list of users that can receive the incident.
+    analysts = []
+    if can_assign:
+        analysts = get_user_service().list_assignable_users()
     return render_template("incident.html", user=user, incident=incident, comments=comments, analysts=analysts,
                            can_comment=can_comment, can_assign=can_assign, can_close=can_close,
                            can_edit=can_edit)
@@ -143,10 +140,10 @@ def incident_detail(incident_id):
 
 @incidents_bp.get("/incidents/<uuid:incident_id>/edit")
 def edit_incident_page(incident_id):
-    """Shows the form to edit an incident. Only who can edit it gets it (the others get a 404).
+    """Shows the edit form. Requires EDIT_INCIDENT (otherwise 404).
 
     Args:
-        incident_id (UUID): The incident, taken from the url
+        incident_id (UUID): The incident id, from the URL.
     """
     user = current_user()
     if user is None:
@@ -159,13 +156,10 @@ def edit_incident_page(incident_id):
 
 @incidents_bp.post("/incidents/<uuid:incident_id>/edit")
 def edit_incident(incident_id):
-    """Saves the new title, description and severity, then goes back to the incident.
-
-    The permission is checked again here (the service does it), not only when the form is shown.
-    If a value is not valid, the error is shown and the user goes back to the form.
+    """Saves the edited title, description and severity. The service authorizes the request again.
 
     Args:
-        incident_id (UUID): The incident, taken from the url
+        incident_id (UUID): The incident id, from the URL.
     """
     user = current_user()
     if user is None:
@@ -181,12 +175,10 @@ def edit_incident(incident_id):
 
 @incidents_bp.post("/incidents/<uuid:incident_id>/assign")
 def assign_incident(incident_id):
-    """Assigns the incident to the analyst chosen in the form, then goes back to the incident.
-
-    If the user is not logged in, it goes to the login.
+    """Assigns the incident to the analyst chosen in the form. Requires login.
 
     Args:
-        incident_id (UUID): The incident, taken from the url
+        incident_id (UUID): The incident id, from the URL.
     """
     user = current_user()
     if user is None:
@@ -205,10 +197,10 @@ def assign_incident(incident_id):
 
 @incidents_bp.post("/incidents/<uuid:incident_id>/close")
 def close_incident(incident_id):
-    """Closes the incident, then goes back to the incident. If the user is not logged in, it goes to the login.
+    """Closes the incident. Requires login.
 
     Args:
-        incident_id (UUID): The incident, taken from the url
+        incident_id (UUID): The incident id, from the URL.
     """
     user = current_user()
     if user is None:

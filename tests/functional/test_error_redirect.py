@@ -36,6 +36,7 @@ def test_the_error_message_is_shown_on_the_page_it_goes_back_to(client, login, u
     "http://localhost/\\evil.example",    # backslash trick
     "http://evil@localhost/x",            # user info before the host
     "not a url at all",
+    "http://[",                           # malformed: it must not crash the error handler
     "",
     None,
 ])
