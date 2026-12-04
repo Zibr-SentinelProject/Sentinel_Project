@@ -18,6 +18,10 @@
             <td>{{ listed.name }}</td>
             <td>{{ listed.email }}</td>
             <td>
+              {% if listed.id == user.id %}
+              {# Nobody can change their own role, so their row has no form. #}
+              {{ listed.get_role() }}
+              {% else %}
               <form class="filters row-form" method="post" action="/users/{{ listed.id }}/role">
                 <select name="role">
                   {% for role in roles %}
@@ -26,6 +30,7 @@
                 </select>
                 <button class="btn" type="submit">Save</button>
               </form>
+              {% endif %}
             </td>
           </tr>
           {% endfor %}

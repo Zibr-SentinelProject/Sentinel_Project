@@ -633,6 +633,8 @@ h3 {
 .comment-body p {
   margin: 0.25rem 0 0;
   overflow-wrap: anywhere;
+  /* Keeps the line breaks the user typed. */
+  white-space: pre-line;
 }
 
 .comment-form {

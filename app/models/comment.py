@@ -36,5 +36,13 @@ class Comment():
         self.incident_id = incident_id
         self.timestamp = timestamp or datetime.now()
 
+    @property
+    def author_initials(self) -> str:
+        """Up to two initials of the author, for the avatar. "?" if the name is unknown."""
+        initials = ""
+        for word in (self.author_name or "?").split():
+            initials = initials + word[0]      # first letter of each word
+        return initials[:2].upper()
+
     def __repr__(self):
         return f"<Comment by {self.author_id}: {self.content}>"

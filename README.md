@@ -143,7 +143,7 @@ One mechanism decides everything, in `app/services/authorization.py`:
   Every value goes to the database as a `%s` parameter. `sort` and `dir` are the only pieces that become SQL text, and they come from a fixed list (`SORT_COLUMNS` in `incident_repo.py`); anything else falls back to the default.
 - **Wrong filters show an empty list, not an error.** A severity, state or date that is not valid shows "No incidents to show". If the database query fails, a generic message is shown and the detail is only written in the log.
 - **Form limits**, checked on the server: title (required, 200 characters), description (required, 10000), comment (10000), name (required, 100), email (255) and source link (500, only `http://` or `https://`).
-- **Edit an incident** (`/incidents/<id>/edit`): title, description and severity. Only the creator and the assigned analyst can, checked on the server; nobody can edit a closed incident.
+- **Edit an incident** (`/incidents/<id>/edit`): title, description and severity. Only the creator and the assigned analyst can, checked on the server; nobody can edit or comment on a closed incident.
 - **Comments are escaped** (the `|safe` filter was removed), so HTML in a comment is shown as text.
 - **utf8mb4** in the tables (`init.sql`), the server (`docker-compose.yml`) and the connection, so accents and emoji work. `init.sql` only runs on an empty database: an older one is converted by `migrate_attachments.py` (see below).
 - **Database errors** in any page (login, register, comments...) show a generic page; the SQL error is only in the log.

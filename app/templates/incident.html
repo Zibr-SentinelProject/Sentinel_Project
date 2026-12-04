@@ -63,7 +63,7 @@
             <h2>Comments <span class="optional">({{ comments|length }})</span></h2>
             {% for comment in comments %}
             <article class="comment">
-              <div class="avatar">{{ (comment.author_name or '?').split()|map('first')|join|upper }}</div>
+              <div class="avatar">{{ comment.author_initials }}</div>
               <div class="comment-body">
                 <div class="comment-head">
                   <strong>{{ comment.author_name }}</strong>
@@ -101,12 +101,22 @@
               <div class="field">
                 <label for="analyst_id">Assign analyst</label>
                 <select id="analyst_id" name="analyst_id">
-                  {% for analyst in analysts if analyst.id != incident.user_id %}
-                  <option value="{{ analyst.id }}" {{ 'selected' if analyst.id == user.id }}>{{ analyst.name }}</option>
+                  {% for analyst in analysts %}
+                  {# The creator cannot be assigned their own incident. #}
+                  {% if analyst.id != incident.user_id %}
+                  {# Yourself is chosen by default. #}
+                  <option value="{{ analyst.id }}" {% if analyst.id == user.id %}selected{% endif %}>{{ analyst.name }}</option>
+                  {% endif %}
                   {% endfor %}
                 </select>
               </div>
-              <button class="btn btn-block" type="submit">{{ 'Reassign' if incident.analyst_id else 'Assign' }}</button>
+              <button class="btn btn-block" type="submit">
+                {% if incident.analyst_id %}
+                Reassign
+                {% else %}
+                Assign
+                {% endif %}
+              </button>
             </form>
             {% endif %}
 

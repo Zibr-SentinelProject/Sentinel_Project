@@ -53,6 +53,9 @@ def authorize(user, action: str, incident=None) -> bool:
     if action in (VIEW_INCIDENT, DOWNLOAD_ATTACHMENT):
         return bool(user.view_all_incidents()) or is_creator
     if action == COMMENT_INCIDENT:
+        # A closed incident stays as a record: no new comments.
+        if incident.is_closed():
+            return False
         return is_creator or is_assigned
     if action == ASSIGN_INCIDENT:
         if not user.handle_incidents():

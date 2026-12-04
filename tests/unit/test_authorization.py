@@ -177,6 +177,13 @@ def test_nobody_can_edit_a_closed_incident(people, incidents, who):
     assert authorize(people[who], EDIT_INCIDENT, incidents["taken"]) is False
 
 
+@pytest.mark.parametrize("who", ["creator", "analyst", "other_analyst", "other", "admin"])
+def test_nobody_can_comment_on_a_closed_incident(people, incidents, who):
+    incidents["taken"].close()
+
+    assert authorize(people[who], COMMENT_INCIDENT, incidents["taken"]) is False
+
+
 def test_edit_without_an_incident_or_without_a_user_is_denied(people, incidents):
     assert authorize(people["creator"], EDIT_INCIDENT) is False
     assert authorize(None, EDIT_INCIDENT, incidents["free"]) is False
