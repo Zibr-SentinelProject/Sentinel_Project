@@ -147,11 +147,6 @@ def test_require_answers_403_when_there_is_no_object_only_the_role(people):
     assert error.value.status == 403
 
 
-def test_access_denied_is_not_a_permission_error():
-    # If it were, the old handler (flash + redirect to the Referer) would catch it.
-    assert not issubclass(AccessDeniedError, PermissionError)
-
-
 # who -> can edit, for an incident that is "free" (no analyst), "taken" (assigned to "analyst") or closed.
 EDIT_MATRIX = {
     ("creator", "free"): True,

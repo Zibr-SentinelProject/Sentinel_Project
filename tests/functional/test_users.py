@@ -9,8 +9,6 @@ ANA = "ana@example.com"
 MARTA = "marta@example.com"
 ROOT = "root@example.com"
 
-NEW_USER = {"name": "Luis", "email": "luis@example.com", "password": "secret123", "role": "ANALYST"}
-
 
 @pytest.mark.parametrize("who", [ANA, MARTA])
 def test_employees_and_analysts_get_403_in_every_users_route(client, login, users, who):
@@ -45,24 +43,6 @@ def test_an_analyst_does_not_see_the_users_button(client, login):
     login(MARTA)
 
     assert 'href="/users"' not in client.get("/incidents").text
-
-
-@pytest.mark.skip(reason="POST /users/new is commented out: anyone can register and the admin changes roles")
-def test_the_admin_creates_a_user_with_the_role_chosen(client, login, users):
-    login(ROOT)
-
-    client.post("/users/new", data=NEW_USER)
-
-    assert isinstance(users.get_by_email("luis@example.com"), Analyst)
-
-
-@pytest.mark.skip(reason="POST /users/new is commented out: anyone can register and the admin changes roles")
-def test_creating_a_user_with_an_invalid_role_does_not_create_it(client, login, users):
-    login(ROOT)
-
-    client.post("/users/new", data={**NEW_USER, "role": "SUPERUSER"})
-
-    assert users.get_by_email("luis@example.com") is None
 
 
 def test_the_admin_changes_a_role(client, login, users):

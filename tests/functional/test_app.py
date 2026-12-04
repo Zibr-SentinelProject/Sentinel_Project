@@ -60,15 +60,6 @@ def test_create_a_ticket_and_see_it_in_the_list_and_the_detail(client, login, in
     assert "Titulo de la pagina" in detail
 
 
-def test_the_attachment_is_saved_with_the_ticket_and_can_be_downloaded(client, login, incidents):
-    login(ANA)
-
-    incident = create_incident(client, incidents, files=(BytesIO(PDF), "informe.pdf"))
-
-    assert "informe.pdf" in client.get(f"/incidents/{incident.id}").text
-    assert client.get(f"/attachments/{incident.attachments[0].id}").data == PDF
-
-
 def test_a_comment_appears_in_the_detail(client, login, incidents):
     login(ANA)
     incident = create_incident(client, incidents)
@@ -123,7 +114,7 @@ def test_an_invalid_filter_shows_an_empty_list_without_an_error(client, login, i
         assert "No incidents to show" in response.text
 
 
-def test_an_unknown_sort_falls_back_to_the_default(client, login, incidents):
+def test_an_unknown_sort_does_not_break_the_page(client, login, incidents):
     login(ANA)
     create_incident(client, incidents, title="Phishing")
 
@@ -196,24 +187,6 @@ def test_a_missing_incident_and_a_forbidden_one_look_exactly_the_same(client, lo
     missing = client.get(f"/incidents/{uuid4()}")
 
     assert (forbidden.status_code, forbidden.text) == (missing.status_code, missing.text)
-
-
-def test_every_incident_route_answers_404_to_someone_who_may_not_use_it(client, login, incidents, users):
-    login(ANA)
-    incident = create_incident(client, incidents, files=(BytesIO(PDF), "informe.pdf"))
-    client.post("/logout")
-    login(EVA)
-    eva = users.get_by_email(EVA)
-
-    responses = [
-        client.get(f"/attachments/{incident.attachments[0].id}"),
-        client.post(f"/incidents/{incident.id}/comments", data={"content": "hola"}),
-        client.post(f"/incidents/{incident.id}/assign", data={"analyst_id": str(eva.id)}),
-        client.post(f"/incidents/{incident.id}/close"),
-    ]
-
-    assert [response.status_code for response in responses] == [404, 404, 404, 404]
-    assert incident.analyst_id is None and not incident.is_closed()
 
 
 def test_an_incident_cannot_be_assigned_to_an_employee_sent_by_the_browser(client, login, users, incidents):

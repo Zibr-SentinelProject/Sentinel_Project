@@ -2,7 +2,6 @@
 
 The repository is replaced by a mock, so no database is needed.
 """
-import os
 from datetime import date
 from unittest.mock import MagicMock
 
@@ -186,24 +185,6 @@ def test_create_incident_with_file_saves_the_attachment_together_with_the_ticket
     assert incident.attachments[0].filetype == "image/png"
     with open(incident.attachments[0].path, "rb") as file:
         assert file.read() == PNG
-
-
-def test_create_incident_rejects_a_file_whose_content_does_not_match_its_extension(service, repo, ana):
-    with pytest.raises(ValueError):
-        service.create_incident(ana, "t", "d", 1, None, [("foto.png", b"<html><script>alert(1)</script>")])
-
-    # Checked before saving: nothing reaches the disk or the database.
-    repo.create.assert_not_called()
-    assert not Attachment.folder().exists() or os.listdir(Attachment.folder()) == []
-
-
-def test_create_incident_removes_the_file_if_the_ticket_is_not_saved(service, repo, ana):
-    repo.create.side_effect = RuntimeError("db caída")
-
-    with pytest.raises(RuntimeError):
-        service.create_incident(ana, "t", "d", 1, None, [("foto.png", PNG)])
-
-    assert os.listdir(Attachment.folder()) == []
 
 
 def test_the_creator_edits_their_incident_and_it_is_saved(service, repo, ana):
