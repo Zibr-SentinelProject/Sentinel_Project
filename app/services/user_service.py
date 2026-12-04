@@ -70,6 +70,19 @@ class UserService:
         Not exposed: its route (POST /users/new) is commented out because registration is open.
         """
         require(person, MANAGE_USERS)
+        return self.create_from_server(name, email, password, role)
+
+    def create_from_server(self, name: str, email: str, password: str, role: str):
+        """Creates a user with any role, without checking permissions.
+
+        Used by the create_user.py command on the server. Never call it from a route.
+
+        Raises:
+            ValueError: If a field or the role is invalid, or the email is already registered.
+
+        Returns:
+            User: The saved user.
+        """
         if role not in ROLE_CLASSES:
             raise ValueError("Invalid role")
         self._check_name_and_email(name, email)
@@ -80,6 +93,18 @@ class UserService:
         pass_hashed = hash_password(password)
         new_user = user_class(name, email, pass_hashed)
         return self.user_repo.create(new_user)
+
+    def reset_password_from_server(self, user: User, new_password: str):
+        """Replaces the password of a user without asking for the current one.
+
+        Used by the create_user.py command on the server. Never call it from a route.
+
+        Raises:
+            ValueError: If the new password is invalid.
+        """
+        self._check_password_is_valid(new_password)
+        user.change_password(hash_password(new_password))
+        return self.user_repo.update(user.id, user)
 
     def list_users(self, person: User):
         """Only whoever manages the users can see the list of users."""

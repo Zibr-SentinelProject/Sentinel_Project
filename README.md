@@ -76,7 +76,8 @@ Browser -> routes -> services -> repositories -> database (MariaDB)
 | File | Purpose |
 |------|---------|
 | `run.py` | Entry point. Exposes the `app` variable that Flask looks for. |
-| `init.sql` | Creates the tables, the initial admin and the initial analyst. |
+| `init.sql` | Creates the tables. It creates no users. |
+| `create_user.py` | Creates a user, or sets a new password, from a terminal on the server. |
 | `Dockerfile` | Image for the web app. |
 | `docker-compose.yml` | Web app + MariaDB for development. |
 | `env.example` | Template for your `.env` (database, secret key and cookie settings). |
@@ -200,12 +201,13 @@ Needs Docker with Compose.
 docker compose up --build
 ```
 
-Open http://localhost:5000 and log in with one of the initial accounts (change the passwords after the first login):
+There are **no default accounts**. With the app running, create the first admin in another terminal:
 
-| Role | Email | Password |
-|------|-------|----------|
-| Admin (manages users) | `admin@sentinel.local` | `admin123` |
-| Analyst (handles incidents) | `analyst@sentinel.local` | `analyst123` |
+```bash
+docker compose exec web python create_user.py
+```
+
+Then open http://localhost:5000 and log in. Employees can register themselves; the admin can give them another role.
 
 > **Port 5000 already in use?** If you get `ports are not available: ... 0.0.0.0:5000: bind: address already in use`, another program is using port 5000 on your machine. On macOS this is usually **AirPlay Receiver** (System Settings → General → AirDrop & Handoff → turn off "AirPlay Receiver"). It can also happen on Windows or Linux with any other app on that port. To fix it, either free the port or change the host port in `docker-compose.yml` (for example `"8080:5000"`) and open http://localhost:8080 instead.
 
@@ -226,8 +228,11 @@ python -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 cp env.example .env        # then edit it with your database data and a long random SECRET_KEY
 mysql -u <user> -p <db_name> < init.sql
+python create_user.py          # create the first admin
 flask --app run run            # add --debug only on your own machine
 ```
+
+`create_user.py` only works with access to the server and its `.env` (protect it with `chmod 600 .env`). It asks for the password without showing it. If the email already exists, it can set a new password, for example for an old account. **Servers installed with an earlier version still have the old default accounts: change their passwords.**
 
 ## Tests and lint
 
