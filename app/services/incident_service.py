@@ -41,21 +41,22 @@ class IncidentService:
 
     def create_incident(self, user: User, title: str, description: str, severity, source_url: str = None,
                         files: list = None):
-        """Any logged-in user can create it; it is registered under their name as the creator.
-        If it has a source link, the server visits it to store the page title.
-        If it comes with files, ALL of them are checked first and only then saved together with the ticket
-        (the only moment files can be attached). Their type comes from the check, never from the browser.
+        """Creates an incident owned by the user, with an optional source link and attachments.
+
+        All input is validated before anything is saved. Attachments can only be added here.
 
         Args:
-            files (list, optional): One (filename, content) pair for each file
+            files (list, optional): (filename, content) tuples.
 
         Raises:
-            ValueError: If the severity, the title, the description, the source link or one of the files
-                is not valid (the message says which one and why). Then nothing is saved.
+            ValueError: If a field or a file is invalid.
+
+        Returns:
+            Incident: The saved incident.
         """
         severity_id = self._parse_severity(severity)
         title, description = Incident.clean_text(title, description)
-        # Checked before the server visits it.
+        # A bad link stops here: it is never saved or visited.
         source_url = self._parse_source_url(source_url)
         incident = Incident(user.id, title, description, severity_id)
         files = files or []
@@ -81,13 +82,13 @@ class IncidentService:
             raise
 
     def _parse_source_url(self, value: str):
-        """Checks the optional link of a new incident.
+        """Validates the optional source link.
 
         Raises:
-            ValueError: If it is too long or it is not an http:// or https:// link
+            ValueError: If it exceeds MAX_SOURCE_URL_LENGTH or is not an http/https URL.
 
         Returns:
-            str: The link, or None if it was not sent
+            str: The URL without surrounding spaces, or None if empty.
         """
         url = (value or "").strip()
         if not url:
@@ -99,13 +100,13 @@ class IncidentService:
         return url
 
     def _build_attachments(self, user: User, incident: Incident, files: list) -> list:
-        """Checks every file and creates its Attachment. Nothing is written to disk here.
+        """Validates the files and builds their Attachment objects, without writing to disk.
 
         Raises:
-            ValueError: With the first file that fails and the reason
+            ValueError: If there are too many files or one of them is invalid.
 
         Returns:
-            list: One Attachment for each file, in the same order
+            list: One Attachment per file, in the same order.
         """
         if len(files) > Attachment.MAX_ATTACHMENTS:
             raise ValueError(f"You can attach at most {Attachment.MAX_ATTACHMENTS} files")
@@ -118,13 +119,13 @@ class IncidentService:
         return attachments
 
     def _check_file(self, user: User, incident: Incident, position: int, filename: str, content: bytes):
-        """Checks one file, one rule after another. The first rule that fails stops everything.
+        """Validates one file: name, size, extension and content.
 
         Raises:
-            ValueError: With the file and the reason
+            ValueError: On the first rule that fails, with the file and the reason.
 
         Returns:
-            Attachment: The attachment of a file that passed every rule
+            Attachment: The attachment of the valid file.
         """
         # 1. The name, without folders
         name = Attachment.clean_filename(filename)
@@ -154,25 +155,23 @@ class IncidentService:
 
     def list_incidents(self, user: User, text: str = None, severity: str = None, state: str = None,
                        date_from: str = None, date_to: str = None, sort: str = None, direction: str = None):
-        """Who can see every ticket gets all of them; the rest only the ones they created.
+        """Searches the incidents the user is allowed to list.
 
-        The filters come from the url, so they are text and cannot be trusted. Each one is checked here:
-        severity and state against the allowed ids, the dates against the format YYYY-MM-DD.
-        If a filter is not valid, nothing can match it, so the answer is an empty list (no error).
-        The sort and the direction are checked by the repository, which falls back to its defaults.
+        Users with LIST_ALL_INCIDENTS get all incidents; the rest only their own.
+        The repository validates sort and direction.
 
         Args:
-            user (User): The user who asks
-            text (str, optional): Text searched in the title and in the description
-            severity (str, optional): The severity id, as it comes from the url
-            state (str, optional): The state id, as it comes from the url
-            date_from (str, optional): Opened on this day or later (YYYY-MM-DD)
-            date_to (str, optional): Opened on this day or earlier (YYYY-MM-DD)
-            sort (str, optional): date, severity or title
-            direction (str, optional): ASC or DESC
+            user (User): The authenticated user.
+            text (str, optional): Substring searched in the title and the description.
+            severity (str, optional): Severity id from the query string.
+            state (str, optional): State id from the query string.
+            date_from (str, optional): Start date, inclusive (YYYY-MM-DD).
+            date_to (str, optional): End date, inclusive (YYYY-MM-DD).
+            sort (str, optional): date, severity or title.
+            direction (str, optional): ASC or DESC.
 
         Returns:
-            incidents (List): The incidents found, or [] if a filter is not valid
+            list: The matching incidents, or an empty list if a filter is invalid.
         """
         require(user, LIST_INCIDENTS)
 
@@ -198,16 +197,16 @@ class IncidentService:
         )
 
     def _parse_severity(self, value) -> int:
-        """Turns the severity that comes from a form into an id, only if it is one of the allowed ones.
+        """Validates the severity sent by a form.
 
         Args:
-            value: The severity as it comes from the browser (text, usually "1" to "4")
+            value: Raw form value.
 
         Raises:
-            ValueError: "Invalid severity" if it is missing, not a number or not allowed
+            ValueError: If it is missing, not an integer or not an allowed id.
 
         Returns:
-            int: The severity id
+            int: The severity id.
         """
         try:
             severity_id = int(value)
@@ -218,13 +217,13 @@ class IncidentService:
         return severity_id
 
     def _parse_choice(self, value: str, allowed: tuple):
-        """Turns a filter of the url into an id, only if it is one of the allowed ones.
+        """Parses an optional filter against the allowed ids.
 
         Raises:
-            ValueError: If it is not a number or not one of the allowed ids
+            ValueError: If it is not an integer or not allowed.
 
         Returns:
-            None if the filter was not sent, otherwise the id
+            int: The id, or None if the filter was not sent.
         """
         if not value:
             return None                     # the filter was not sent
@@ -234,30 +233,27 @@ class IncidentService:
         return number
 
     def _parse_date(self, value: str):
-        """Turns a date of the url (YYYY-MM-DD) into a date.
+        """Parses an optional date in YYYY-MM-DD format.
 
         Raises:
-            ValueError: If it does not have that format or the date does not exist
+            ValueError: If the format or the date is invalid.
 
         Returns:
-            None if the date was not sent, otherwise the date
+            date: The parsed date, or None if it was not sent.
         """
         if not value:
             return None
         return datetime.strptime(value, "%Y-%m-%d").date()
 
     def get_attachment(self, user: User, attachment_id: UUID):
-        """Loads one file by its id, only if the user can download the files of its incident.
-
-        A file that does not exist and a file of an incident the user may not see give the same
-        answer (404), so nobody can find out which files exist.
+        """Returns an attachment if the user is authorized to download it.
 
         Raises:
-            LookupError: If the file does not exist
-            AccessDeniedError: If the user cannot download it
+            LookupError: If the attachment or its incident does not exist.
+            AccessDeniedError: If the download is denied (404, same response as not found).
 
         Returns:
-            attachment (Attachment): The file found
+            Attachment: The attachment.
         """
         attachment = self.incident_repo.get_attachment(attachment_id)
         if attachment is None:
@@ -266,22 +262,19 @@ class IncidentService:
         return attachment
 
     def get_incident(self, user: User, incident_id: UUID, action: str = VIEW_INCIDENT):
-        """The only way to load an incident for a user: it loads it and checks that the user can do the action.
-
-        A missing incident and an incident the user may not use give the same answer (404), so nobody
-        can find out which incidents exist.
+        """Loads an incident and authorizes the action on it. Services load incidents only through here.
 
         Args:
-            user (User): The user who asks
-            incident_id (UUID): The UUID of the incident
-            action (str): What the user wants to do with it (a constant of app.services.authorization)
+            user (User): The authenticated user.
+            incident_id (UUID): The incident id.
+            action (str): An action constant of app.services.authorization.
 
         Raises:
-            LookupError: If the incident does not exist
-            AccessDeniedError: If the user cannot do the action with this incident
+            LookupError: If the incident does not exist.
+            AccessDeniedError: If the action is denied (404, same response as not found).
 
         Returns:
-            incident (Incident): The incident found
+            Incident: The incident.
         """
         incident = self.incident_repo.get_by_id(incident_id)
         if incident is None:
@@ -290,16 +283,12 @@ class IncidentService:
         return incident
 
     def assign_incident(self, user: User, incident_id: UUID, analyst_id: UUID):
-        """With no analyst, any analyst can claim it or assign it to another.
-        If it already has an analyst, only that analyst can change it.
-
-        authorize(ASSIGN_INCIDENT) only says who may assign; who RECEIVES it is checked here,
-        with BE_ASSIGNEE, because analyst_id comes from the browser and cannot be trusted.
+        """Assigns an incident to an analyst, authorizing both the assigner and the assignee.
 
         Raises:
-            AccessDeniedError: If the user cannot assign this incident
-            LookupError: If the incident or the analyst do not exist
-            ValueError: If the analyst cannot be assigned incidents
+            AccessDeniedError: If the user may not assign this incident.
+            LookupError: If the incident or the assignee does not exist.
+            ValueError: If the assignee cannot receive this incident or it is closed.
         """
         incident = self.get_incident(user, incident_id, ASSIGN_INCIDENT)
         assignee = self.user_service.get_user(analyst_id)
@@ -309,15 +298,12 @@ class IncidentService:
         return self.incident_repo.update(incident.id, incident)
 
     def edit_incident(self, user: User, incident_id: UUID, title: str, description: str, severity: str):
-        """The creator and the assigned analyst can change the title, the description and the severity.
-
-        The permission is checked first (404 if the user cannot edit it), and only then the values.
-        Everything comes from the browser, so the severity is checked here and the rest in Incident.edit.
+        """Updates title, description and severity. Authorization is checked before the values.
 
         Raises:
-            AccessDeniedError: If the user cannot edit this incident (also when it is closed)
-            LookupError: If the incident does not exist
-            ValueError: If a value is not valid
+            AccessDeniedError: If the user may not edit it, including closed incidents.
+            LookupError: If the incident does not exist.
+            ValueError: If a value is invalid.
         """
         incident = self.get_incident(user, incident_id, EDIT_INCIDENT)
 

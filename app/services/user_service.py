@@ -13,10 +13,9 @@ _DUMMY_HASH = hash_password("potato_team")
 
 
 class UserService:
-    """Rules for the users: who can register, create and see them.
+    """Business rules for users: registration, authentication, roles and passwords.
 
-    Deleting users is not implemented, to avoid orphan tickets: incidents point to the user who
-    created them and to the analyst assigned to them, and they would be left without an owner.
+    Deletion is not implemented: incidents reference their creator and assignee.
     """
 
     def __init__(self, user_repo):
@@ -53,8 +52,11 @@ class UserService:
         return assignable
 
     def register(self, name: str, email: str, password: str):
-        """Anyone can register, but the account is always an employee.
-        Only whoever manages the users can choose another role (see create_user)."""
+        """Registers a new account, always with the Employee role.
+
+        Raises:
+            ValueError: If a field is invalid or the email is already registered.
+        """
         self._check_name_and_email(name, email)
         self._check_email_is_free(email)
         self._check_password_is_valid(password)
@@ -63,11 +65,9 @@ class UserService:
         return self.user_repo.create(new_user)
 
     def create_user(self, person: User, name: str, email: str, password: str, role: str):
-        """Only whoever manages the users can create them and choose their role.
+        """Creates a user with a given role. Requires MANAGE_USERS.
 
-        On hold: the route that used this method (POST /users/new) is commented out. Anyone can already
-        register freely and an admin can change roles, so keeping that route would make the attack surface
-        bigger without any benefit.
+        Not exposed: its route (POST /users/new) is commented out because registration is open.
         """
         require(person, MANAGE_USERS)
         if role not in ROLE_CLASSES:
@@ -87,12 +87,12 @@ class UserService:
         return self.user_repo.get_all()
 
     def change_role(self, person: User, user_id: UUID, role: str):
-        """Only whoever manages the users can change a role. The role must be one of ROLE_CLASSES.
+        """Changes the role of a user. Requires MANAGE_USERS.
 
         Raises:
-            AccessDeniedError: If the person cannot manage users (checked first, so it never reveals if the user exists)
-            ValueError: If the person tries to change their own role, or the role is not valid
-            LookupError: If the user does not exist
+            AccessDeniedError: If not authorized. Checked first, so user existence is not disclosed.
+            ValueError: If it is the user's own role or the role is not in ROLE_CLASSES.
+            LookupError: If the target user does not exist.
         """
         require(person, MANAGE_USERS)
         # Nobody changes their own role: this way there is always at least one admin left.
@@ -137,7 +137,7 @@ class UserService:
             )
 
     def _check_name_and_email(self, name: str, email: str):
-        """The name and the email are required and must fit in the database."""
+        """Validates that the name is present and that name and email fit their columns."""
         if not (name or "").strip():
             raise ValueError("The name is required")
         if len(name) > MAX_NAME_LENGTH:

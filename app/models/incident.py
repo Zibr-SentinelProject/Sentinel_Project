@@ -114,9 +114,9 @@ class Incident:
 
     @property
     def source_link(self) -> str:
-        """The source_url only if it is safe to use as a link, otherwise None.
+        """The link to show as a button, or None if it is not a web link.
 
-        New incidents are checked when they are created, but older rows may hold anything.
+        New bad links are never saved. This is for old ones already in the database.
         """
         if is_web_url(self.source_url):
             return self.source_url

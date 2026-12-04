@@ -68,16 +68,16 @@ def verify_password(password:str, hashed:str)->bool:
 
 
 def is_web_url(url: str) -> bool:
-    """Tells if a link is a normal web address.
+    """True only for web links (http:// or https://).
 
-    Other schemes are rejected: "javascript:" would run code when clicked and "file:" would read the
-    disk of the server. It does not check where the address points to.
+    Other links are dangerous: "javascript:" runs code and "file:" reads files of the server.
+    Internal web addresses are not blocked.
 
     Args:
         url (str): The link written by the user
 
     Returns:
-        bool: True only for http:// or https:// links with a host
+        bool: True if it is a web link
     """
     try:
         parts = urlparse(url or "")

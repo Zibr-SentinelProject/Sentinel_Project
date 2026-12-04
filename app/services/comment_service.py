@@ -19,19 +19,19 @@ class CommentService:
         self.incident_service = incident_service
 
     def add_comment(self, user: User, incident_id: UUID, content: str):
-        """Adds a comment to an incident. Only the user who created it and the assigned analyst can comment.
+        """Adds a comment to an incident. Requires COMMENT_INCIDENT (creator or assigned analyst).
 
         Args:
-            user (User): The user who writes the comment
-            incident_id (UUID): The incident to comment
-            content (str): The text of the comment
+            user (User): The author.
+            incident_id (UUID): The incident id.
+            content (str): The comment text.
 
         Raises:
-            AccessDeniedError: If the user cannot comment on the incident (404, same as if it did not exist)
-            ValueError: If the content is empty or too long
+            AccessDeniedError: If denied (404, same response as not found).
+            ValueError: If the content is empty or exceeds MAX_COMMENT_LENGTH.
 
         Returns:
-            comment (Comment): The comment created
+            Comment: The saved comment.
         """
         incident = self.incident_service.get_incident(user, incident_id, COMMENT_INCIDENT)
         if len(content or "") > MAX_COMMENT_LENGTH:
@@ -42,14 +42,14 @@ class CommentService:
         return created_comment
 
     def list_comments(self, user: User, incident_id: UUID):
-        """Lists the comments of an incident. Anyone who can see the incident can see its comments.
+        """Returns the comments of an incident. Requires VIEW_INCIDENT.
 
         Args:
-            user (User): The user who asks for the comments
-            incident_id (UUID): The incident
+            user (User): The authenticated user.
+            incident_id (UUID): The incident id.
 
         Returns:
-            comments (List): The comments, from oldest to newest
+            list: The comments, oldest first.
         """
         # get_incident already checks that the user can view the ticket.
         incident = self.incident_service.get_incident(user, incident_id)

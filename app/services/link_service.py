@@ -14,8 +14,8 @@ BROWSER_HEADERS = {
 
 
 def fetch_page_title(url: str):
-    """The server downloads the page and returns its <title>"""
-    # urlopen also reads "file://" (the disk of the server), so only web links get that far.
+    """Fetches a web page and returns its <title>, or DEFAULT_TITLE if it cannot be read."""
+    # Extra safety: urlopen can also open files of the server ("file://").
     if not is_web_url(url):
         return DEFAULT_TITLE
     try:
