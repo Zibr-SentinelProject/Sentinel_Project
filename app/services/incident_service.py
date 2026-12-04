@@ -25,6 +25,10 @@ from app.services.link_service import fetch_page_title
 class IncidentService:
     """Rules for the incidents: who can create, see, assign and close them."""
 
+    # Values a form or the url may send. They are the ids of the con_severity and con_state tables.
+    ALLOWED_SEVERITIES = (Incident.LOW, Incident.MEDIUM, Incident.HIGH, Incident.CRITICAL)
+    ALLOWED_STATES = (Incident.OPEN, Incident.PENDING, Incident.CLOSED)
+
     def __init__(self, incident_repo, user_service):
         """Creates the service.
 
@@ -172,31 +176,26 @@ class IncidentService:
         """
         require(user, LIST_INCIDENTS)
 
-        # The scope is chosen in the query, so the tickets of other people are never loaded.
-        user_id = None
-        if not authorize(user, LIST_ALL_INCIDENTS):
-            user_id = user.id
+        # user_id is the filter "created by". It goes in the query, so the tickets of other people
+        # are never loaded.
+        if authorize(user, LIST_ALL_INCIDENTS):
+            user_id = None      # no filter: the tickets of everyone (analysts and admins)
+        else:
+            user_id = user.id   # only their own tickets (employees)
 
-        severity_id = self._parse_choice(severity, self.ALLOWED_SEVERITIES)
-        state_id = self._parse_choice(state, self.ALLOWED_STATES)
-        start_date = self._parse_date(date_from)
-        end_date = self._parse_date(date_to)
-
-        # None means "no filter"; INVALID means "the user sent something that cannot match".
-        parsed = [severity_id, state_id, start_date, end_date]
-        if self.INVALID in parsed:
+        try:
+            severity_id = self._parse_choice(severity, self.ALLOWED_SEVERITIES)
+            state_id = self._parse_choice(state, self.ALLOWED_STATES)
+            start_date = self._parse_date(date_from)
+            end_date = self._parse_date(date_to)
+        except ValueError:
+            # A filter that is not valid cannot match anything.
             return []
 
         return self.incident_repo.search(
             user_id=user_id, text=text or None, severity=severity_id, state=state_id,
             date_from=start_date, date_to=end_date, sort=sort, direction=direction,
         )
-
-    # Values the url may send. They are the ids of the con_severity and con_state tables.
-    ALLOWED_SEVERITIES = (Incident.LOW, Incident.MEDIUM, Incident.HIGH, Incident.CRITICAL)
-    ALLOWED_STATES = (Incident.OPEN, Incident.PENDING, Incident.CLOSED)
-    # Marker for a filter that was sent but is not valid (different from None, which is "not sent").
-    INVALID = object()
 
     def _parse_severity(self, value) -> int:
         """Turns the severity that comes from a form into an id, only if it is one of the allowed ones.
@@ -221,31 +220,31 @@ class IncidentService:
     def _parse_choice(self, value: str, allowed: tuple):
         """Turns a filter of the url into an id, only if it is one of the allowed ones.
 
+        Raises:
+            ValueError: If it is not a number or not one of the allowed ids
+
         Returns:
-            None if the filter was not sent, the id if it is allowed, INVALID otherwise
+            None if the filter was not sent, otherwise the id
         """
         if not value:
-            return None
-        try:
-            number = int(value)
-        except ValueError:
-            return self.INVALID
+            return None                     # the filter was not sent
+        number = int(value)                 # raises ValueError if it is not a number
         if number not in allowed:
-            return self.INVALID
+            raise ValueError("Invalid filter")
         return number
 
     def _parse_date(self, value: str):
         """Turns a date of the url (YYYY-MM-DD) into a date.
 
+        Raises:
+            ValueError: If it does not have that format or the date does not exist
+
         Returns:
-            None if the date was not sent, the date if the format is right, INVALID otherwise
+            None if the date was not sent, otherwise the date
         """
         if not value:
             return None
-        try:
-            return datetime.strptime(value, "%Y-%m-%d").date()
-        except ValueError:
-            return self.INVALID
+        return datetime.strptime(value, "%Y-%m-%d").date()
 
     def get_attachment(self, user: User, attachment_id: UUID):
         """Loads one file by its id, only if the user can download the files of its incident.

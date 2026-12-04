@@ -59,13 +59,18 @@ def authorize(user, action: str, incident=None) -> bool:
     if action == COMMENT_INCIDENT:
         return is_creator or is_assigned
     if action == ASSIGN_INCIDENT:
+        if not user.handle_incidents():
+            return False
         # Free incident: any analyst can take it. Taken: only its analyst can pass it on.
-        return bool(user.handle_incidents() and (incident.analyst_id is None or is_assigned))
+        return incident.analyst_id is None or is_assigned
     if action == CLOSE_INCIDENT:
         return is_assigned
     if action == EDIT_INCIDENT:
-        # The creator and the assigned analyst can edit it; nobody can once it is closed (it stays as a record).
-        return (is_creator or is_assigned) and not incident.is_closed()
+        # Nobody can edit a closed incident: it stays as a record.
+        if incident.is_closed():
+            return False
+        # Otherwise, the creator and the assigned analyst can.
+        return is_creator or is_assigned
 
     # Unknown action: deny. Keep this as the last line.
     return False

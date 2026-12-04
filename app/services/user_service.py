@@ -46,7 +46,11 @@ class UserService:
 
     def list_assignable_users(self):
         """Users a ticket can be assigned to (the ones that can receive an assignment)."""
-        return [user for user in self.user_repo.get_all() if authorize(user, BE_ASSIGNEE)]
+        assignable = []
+        for user in self.user_repo.get_all():
+            if authorize(user, BE_ASSIGNEE):
+                assignable.append(user)
+        return assignable
 
     def register(self, name: str, email: str, password: str):
         """Anyone can register, but the account is always an employee.

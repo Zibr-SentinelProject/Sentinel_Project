@@ -34,4 +34,8 @@ def fetch_page_title(url: str):
     text_start = html.find(">", open_tag) + 1
     title = html[text_start:close_tag]
     # split/join removes line breaks and repeated spaces inside the title.
-    return " ".join(title.split())[:255] or DEFAULT_TITLE
+    title = " ".join(title.split())
+    if title == "":
+        return DEFAULT_TITLE
+    # The source_title column holds 255 characters.
+    return title[:255]
