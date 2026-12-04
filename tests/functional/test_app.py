@@ -280,9 +280,22 @@ def test_an_invalid_edit_shows_an_error_and_changes_nothing(client, login, incid
                  {"title": "t", "description": "d"},
                  {"title": "a" * 201, "description": "d", "severity": "1"}):
         response = client.post(f"/incidents/{incident.id}/edit", data=data)
-        assert response.status_code == 302
+        assert response.status_code == 400
+        assert "The changes were not saved" in response.text
 
     assert (incident.title, incident.severity) == ("Viejo", 2)
+
+
+def test_a_rejected_edit_keeps_what_the_user_wrote(client, login, incidents):
+    login(ANA)
+    incident = create_incident(client, incidents, title="Viejo", severity="2")
+
+    response = client.post(f"/incidents/{incident.id}/edit",
+                           data={"title": "   ", "description": "Texto nuevo", "severity": "4"})
+
+    assert response.status_code == 400
+    for expected in ("The title is required", ">Texto nuevo</textarea>", 'value="4" checked'):
+        assert expected in response.text
 
 
 def test_a_closed_incident_cannot_be_edited(client, login, users, incidents):
@@ -320,7 +333,7 @@ def test_creating_with_an_invalid_severity_shows_an_error_and_creates_nothing(cl
         response = client.post("/incidents/new", content_type="multipart/form-data",
                                data={"title": "t", "description": "d", "severity": severity},
                                headers={"Referer": "http://localhost/incidents/new"}, follow_redirects=True)
-        assert response.status_code == 200
+        assert response.status_code == 400
         assert "Invalid severity" in response.text
 
     # A form without the field at all (a hand-made request) is the same case.
@@ -358,6 +371,21 @@ def test_a_bad_file_shows_which_one_failed_and_creates_nothing(client, login, in
     assert incidents.incidents == []
 
 
+def test_a_rejected_incident_keeps_what_the_user_wrote(client, login, incidents):
+    login(ANA)
+
+    response = client.post("/incidents/new", content_type="multipart/form-data",
+                           data={"title": "Mi titulo", "description": "Mi descripcion", "severity": "4",
+                                 "source_url": "https://example.com",
+                                 "files": (BytesIO(b"<html>"), "quiz.html")})
+
+    assert response.status_code == 400
+    for expected in ("The incident was not created", "quiz.html", 'value="Mi titulo"', ">Mi descripcion</textarea>",
+                     'value="https://example.com"', 'value="4" checked', "Please choose the files again"):
+        assert expected in response.text
+    assert incidents.incidents == []
+
+
 def test_an_empty_file_field_creates_the_incident_without_files(client, login, incidents):
     login(ANA)
 
@@ -390,11 +418,11 @@ def test_the_detail_lists_name_size_type_uploader_date_and_link(client, login, i
     attachment = incident.attachments[0]
 
     page = client.get(f"/incidents/{incident.id}").text
-    table = page[page.index("<h2>Attachments</h2>"):page.index("</table>")]
+    section = page[page.index("<h2>Attachments</h2>"):page.index("<h2>Comments")]
 
     for expected in (f'href="/attachments/{attachment.id}"', "informe.pdf", f"{len(PDF)} B", "application/pdf",
-                     "<td>Ana</td>", str(attachment.uploaded_at)):
-        assert expected in table
+                     "<dd>Ana</dd>", str(attachment.uploaded_at)):
+        assert expected in section
 
 
 def test_a_file_name_with_html_is_shown_as_text(client, login, incidents):

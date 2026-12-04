@@ -10,21 +10,29 @@
       <h1>Edit incident</h1>
 
       <form class="card form-card" method="post" action="/incidents/{{ incident.id }}/edit">
+        {% if error %}
+        <div class="alert alert-error" role="alert">
+          <strong>The changes were not saved.</strong>
+          <div>{{ error }}</div>
+        </div>
+        {% endif %}
+
         <div class="field">
           <label for="title">Title <span class="required">*</span></label>
-          <input type="text" id="title" name="title" required maxlength="200" value="{{ incident.title }}">
+          <input type="text" id="title" name="title" required maxlength="200" value="{{ form.get('title', '') }}">
         </div>
         <div class="field">
           <label for="description">Description <span class="required">*</span></label>
-          <textarea id="description" name="description" rows="6" required maxlength="10000">{{ incident.description }}</textarea>
+          <textarea id="description" name="description" rows="6" required maxlength="10000">{{ form.get('description', '') }}</textarea>
         </div>
         <fieldset class="severity">
           <legend>Severity <span class="required">*</span></legend>
+          {% set chosen = form.get('severity', '') %}
           <div class="pills">
-            <label class="pill pill-low"><input type="radio" name="severity" value="1" {{ 'checked' if incident.severity == 1 }}><span>Low</span></label>
-            <label class="pill pill-medium"><input type="radio" name="severity" value="2" {{ 'checked' if incident.severity == 2 }}><span>Medium</span></label>
-            <label class="pill pill-high"><input type="radio" name="severity" value="3" {{ 'checked' if incident.severity == 3 }}><span>High</span></label>
-            <label class="pill pill-critical"><input type="radio" name="severity" value="4" {{ 'checked' if incident.severity == 4 }}><span>Critical</span></label>
+            <label class="pill pill-low"><input type="radio" name="severity" value="1" {% if chosen == '1' %}checked{% endif %}><span>Low</span></label>
+            <label class="pill pill-medium"><input type="radio" name="severity" value="2" {% if chosen == '2' %}checked{% endif %}><span>Medium</span></label>
+            <label class="pill pill-high"><input type="radio" name="severity" value="3" {% if chosen == '3' %}checked{% endif %}><span>High</span></label>
+            <label class="pill pill-critical"><input type="radio" name="severity" value="4" {% if chosen == '4' %}checked{% endif %}><span>Critical</span></label>
           </div>
         </fieldset>
         <div class="form-actions">

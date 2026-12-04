@@ -92,6 +92,28 @@ def test_the_title_of_the_external_page_is_shown_as_text(client, login, incident
     assert "<script>alert(1)</script>" not in html
 
 
+def test_a_rejected_form_shows_what_was_typed_as_text(client, login):
+    login(ANA)
+
+    # The severity is not valid, so the form comes back with everything that was typed.
+    html = client.post("/incidents/new", data={"title": XSS, "description": XSS, "severity": "9",
+                                               "source_url": XSS}).text
+
+    assert "<script>alert(1)</script>" not in html
+    assert "&lt;script&gt;" in html
+
+
+def test_a_rejected_edit_shows_what_was_typed_as_text(client, login, incidents):
+    login(ANA)
+    incident = create_incident(client, incidents)
+
+    html = client.post(f"/incidents/{incident.id}/edit",
+                       data={"title": XSS, "description": XSS, "severity": "9"}).text
+
+    assert "<script>alert(1)</script>" not in html
+    assert "&lt;script&gt;" in html
+
+
 def test_an_old_javascript_link_is_not_clickable(client, login, incidents):
     login(ANA)
     incident = create_incident(client, incidents)

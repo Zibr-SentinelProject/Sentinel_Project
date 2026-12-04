@@ -523,6 +523,68 @@ h3 {
   opacity: 0;
 }
 
+/* one box for each file: in the new incident form and in the incident page */
+.file-list,
+.attachment-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file-box,
+.attachment-box {
+  padding: 0.75rem 1rem;
+  background: var(--rose-soft);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  /* Long names without spaces are broken instead of leaving the box. */
+  overflow-wrap: anywhere;
+}
+
+.file-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.file-remove {
+  flex-shrink: 0;
+  padding: 0.25rem 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--maroon);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.attachment-data {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.5rem 1rem;
+  margin: 0.5rem 0 0;
+  font-size: 0.9rem;
+}
+
+.attachment-data dt {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.attachment-data dd {
+  margin: 0;
+}
+
+/* a long value takes the whole width of the box */
+.attachment-data .wide {
+  grid-column: 1 / -1;
+}
+
 .form-actions {
   display: flex;
   align-items: center;
@@ -561,6 +623,11 @@ h3 {
   flex-wrap: wrap;
   gap: 0.5rem;
   margin: 0 0 0.75rem;
+}
+
+/* a very long title or word is broken instead of leaving the card */
+.detail-main {
+  overflow-wrap: anywhere;
 }
 
 .detail-description {

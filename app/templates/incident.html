@@ -36,24 +36,21 @@
           <section class="card">
             <h2>Attachments</h2>
             {% if incident.attachments %}
-            <table class="table">
-              <thead>
-                <tr><th>Name</th><th>Size</th><th>Type</th><th>File info</th><th>Uploaded by</th><th>Date</th></tr>
-              </thead>
-              <tbody>
-                {% for attachment in incident.attachments %}
-                <tr>
-                  <td><a href="/attachments/{{ attachment.id }}">{{ attachment.filename }}</a></td>
-                  <td>{{ attachment.size_text }}</td>
-                  <td>{{ attachment.filetype }}</td>
+            <ul class="attachment-list">
+              {% for attachment in incident.attachments %}
+              <li class="attachment-box">
+                <a href="/attachments/{{ attachment.id }}">{{ attachment.filename }}</a>
+                <dl class="attachment-data">
+                  <div><dt>Size</dt><dd>{{ attachment.size_text }}</dd></div>
+                  <div><dt>Type</dt><dd>{{ attachment.filetype }}</dd></div>
+                  <div><dt>Uploaded by</dt><dd>{{ attachment.uploader_name }}</dd></div>
+                  <div><dt>Date</dt><dd>{{ attachment.uploaded_at }}</dd></div>
                   {# Text taken from the file: Jinja escapes it. Never add the safe filter here. #}
-                  <td>{{ attachment.file_info or 'Not available' }}</td>
-                  <td>{{ attachment.uploader_name }}</td>
-                  <td>{{ attachment.uploaded_at }}</td>
-                </tr>
-                {% endfor %}
-              </tbody>
-            </table>
+                  <div class="wide"><dt>File info</dt><dd>{{ attachment.file_info or 'Not available' }}</dd></div>
+                </dl>
+              </li>
+              {% endfor %}
+            </ul>
             {% else %}
             <p>No attachments.</p>
             {% endif %}

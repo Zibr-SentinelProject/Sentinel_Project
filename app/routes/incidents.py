@@ -18,6 +18,7 @@ from app.services.factory import (
     get_incident_service,
     get_user_service,
 )
+from app.utils.security import ALLOWED_TYPES
 
 # How long the browser remembers the default severity filter (in seconds).
 COOKIE_ONE_YEAR = 365 * 24 * 3600
@@ -76,19 +77,43 @@ def list_incidents():
     return response
 
 
+def show_new_incident_form(user, form, error=None, had_files=False):
+    """Renders the form to report an incident.
+
+    Args:
+        user (User): The authenticated user.
+        form (dict): Values to fill the fields with. Empty for a new form.
+        error (str, optional): Why the incident was rejected.
+        had_files (bool, optional): True if files were sent, so they must be chosen again.
+
+    Returns:
+        str: The HTML of the page.
+    """
+    # The file window only offers these (".pdf", ".png"...). The server checks them anyway.
+    extensions = []
+    for extension in ALLOWED_TYPES:
+        extensions.append("." + extension)
+
+    return render_template("new_incident.html", user=user, form=form, error=error, had_files=had_files,
+                           accepted_files=",".join(extensions), max_files=Attachment.MAX_ATTACHMENTS,
+                           max_size_mb=Attachment.MAX_FILE_SIZE // (1024 * 1024))
+
+
 @incidents_bp.get("/incidents/new")
 def new_incident_page():
     """Shows the form to report an incident. Requires login."""
     user = current_user()
     if user is None:
         return redirect("/login")
-    return render_template("new_incident.html", user=user, max_files=Attachment.MAX_ATTACHMENTS,
-                           max_size_mb=Attachment.MAX_FILE_SIZE // (1024 * 1024))
+    return show_new_incident_form(user, form={})
 
 
 @incidents_bp.post("/incidents/new")
 def create_incident():
-    """Creates an incident from the form, with its files, and redirects to the list. Requires login."""
+    """Creates an incident from the form, with its files, and redirects to the list. Requires login.
+
+    If a value or a file is not valid, the form is shown again with the error (400).
+    """
     user = current_user()
     if user is None:
         return redirect("/login")
@@ -106,7 +131,12 @@ def create_incident():
         if file.filename:
             files.append((file.filename, file.read()))
 
-    service.create_incident(user, title, description, severity, source_url, files)
+    try:
+        service.create_incident(user, title, description, severity, source_url, files)
+    except ValueError as error:
+        # The same form again, with what the user wrote.
+        had_files = len(files) > 0
+        return show_new_incident_form(user, request.form, str(error), had_files), 400
     return redirect("/incidents")
 
 
@@ -151,12 +181,16 @@ def edit_incident_page(incident_id):
 
     service = get_incident_service()
     incident = service.get_incident(user, incident_id, EDIT_INCIDENT)
-    return render_template("edit_incident.html", user=user, incident=incident)
+    # The fields start with the current values, written as a form would send them.
+    form = {"title": incident.title, "description": incident.description, "severity": str(incident.severity)}
+    return render_template("edit_incident.html", user=user, incident=incident, form=form)
 
 
 @incidents_bp.post("/incidents/<uuid:incident_id>/edit")
 def edit_incident(incident_id):
     """Saves the edited title, description and severity. The service authorizes the request again.
+
+    If a value is not valid, the form is shown again with the error (400).
 
     Args:
         incident_id (UUID): The incident id, from the URL.
@@ -169,7 +203,13 @@ def edit_incident(incident_id):
     description = request.form.get("description", "")
     severity = request.form.get("severity", "")
     service = get_incident_service()
-    service.edit_incident(user, incident_id, title, description, severity)
+    try:
+        service.edit_incident(user, incident_id, title, description, severity)
+    except ValueError as error:
+        # The same form again, with what the user wrote. Nothing was saved.
+        incident = service.get_incident(user, incident_id, EDIT_INCIDENT)
+        return render_template("edit_incident.html", user=user, incident=incident, form=request.form,
+                               error=str(error)), 400
     return redirect(f"/incidents/{incident_id}")
 
 

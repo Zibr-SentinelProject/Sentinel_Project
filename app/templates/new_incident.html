@@ -11,37 +11,52 @@
       <p class="page-subtitle">Fill in the context of the problem to start triage.</p>
 
       <form class="card form-card" method="post" action="/incidents/new" enctype="multipart/form-data">
+        {% if error %}
+        <div class="alert alert-error" role="alert">
+          <strong>The incident was not created.</strong>
+          <div>{{ error }}</div>
+          {# A browser never lets a page fill a file field. #}
+          {% if had_files %}<div>Please choose the files again.</div>{% endif %}
+        </div>
+        {% endif %}
+
         <div class="field">
           <label for="title">Title <span class="required">*</span></label>
-          <input type="text" id="title" name="title" required maxlength="200"
+          <input type="text" id="title" name="title" required maxlength="200" value="{{ form.get('title', '') }}"
                  placeholder="e.g. Recurring 504 failure on /v1/checkout">
         </div>
         <div class="field">
           <label for="description">Description <span class="required">*</span></label>
           <textarea id="description" name="description" rows="6" required maxlength="10000"
-                    placeholder="Describe the problem, the steps to reproduce it or any relevant technical context..."></textarea>
+                    placeholder="Describe the problem, the steps to reproduce it or any relevant technical context...">{{ form.get('description', '') }}</textarea>
         </div>
         <fieldset class="severity">
           <legend>Severity <span class="required">*</span></legend>
+          {# Medium by default, or the one the user had chosen. #}
+          {% set chosen = form.get('severity', '2') %}
           <div class="pills">
-            <label class="pill pill-low"><input type="radio" name="severity" value="1"><span>Low</span></label>
-            <label class="pill pill-medium"><input type="radio" name="severity" value="2" checked><span>Medium</span></label>
-            <label class="pill pill-high"><input type="radio" name="severity" value="3"><span>High</span></label>
-            <label class="pill pill-critical"><input type="radio" name="severity" value="4"><span>Critical</span></label>
+            <label class="pill pill-low"><input type="radio" name="severity" value="1" {% if chosen == '1' %}checked{% endif %}><span>Low</span></label>
+            <label class="pill pill-medium"><input type="radio" name="severity" value="2" {% if chosen == '2' %}checked{% endif %}><span>Medium</span></label>
+            <label class="pill pill-high"><input type="radio" name="severity" value="3" {% if chosen == '3' %}checked{% endif %}><span>High</span></label>
+            <label class="pill pill-critical"><input type="radio" name="severity" value="4" {% if chosen == '4' %}checked{% endif %}><span>Critical</span></label>
           </div>
         </fieldset>
         <div class="field">
           <label for="source_url">Source link <span class="optional">(optional)</span></label>
-          <input type="url" id="source_url" name="source_url" maxlength="500" placeholder="https://...">
+          <input type="url" id="source_url" name="source_url" maxlength="500" value="{{ form.get('source_url', '') }}"
+                 placeholder="https://...">
           <p class="hint">The server will automatically save the page title when the incident is created.</p>
         </div>
         <div class="field">
           <label for="files">Attachments <span class="optional">(optional, can only be added now)</span></label>
           <label class="dropzone" for="files">
-            <span id="file-name">Click to choose files</span>
-            <input type="file" id="files" name="files" multiple>
+            <span>Click to add files</span>
+            <input type="file" id="files" name="files" multiple accept="{{ accepted_files }}" data-max-files="{{ max_files }}">
           </label>
           <p class="hint">Up to {{ max_files }} files, {{ max_size_mb }} MB each: text or log, PDF, PNG, JPEG or pcap.</p>
+          {# One box for each chosen file. The script below fills the list. #}
+          <ul class="file-list" id="file-list"></ul>
+          <p class="hint" id="file-warning" role="alert"></p>
         </div>
         <div class="form-actions">
           <a href="/incidents">Cancel</a>
@@ -49,14 +64,7 @@
         </div>
       </form>
 
-      <script>
-        // Shows the names of the chosen files in the upload area.
-        document.getElementById("files").addEventListener("change", function () {
-          const names = Array.from(this.files).map(function (file) { return file.name; });
-          // textContent: the names are shown as text, never read as HTML.
-          document.getElementById("file-name").textContent = names.length ? names.join(", ") : "Click to choose files";
-        });
-      </script>
+      <script src="{{ url_for('static', filename='js/new_incident.js') }}"></script>
     </div>
   </section>
 </main>
