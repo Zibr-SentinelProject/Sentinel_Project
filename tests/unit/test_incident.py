@@ -50,6 +50,17 @@ def test_close_sets_state_and_close_date():
     assert incident.close_date is not None
 
 
+def test_a_closed_incident_cannot_be_closed_again_and_keeps_its_date():
+    incident = make_incident()
+    incident.close()
+    first_date = incident.close_date
+
+    with pytest.raises(ValueError):
+        incident.close()
+
+    assert incident.close_date == first_date
+
+
 def test_edit_changes_title_description_and_severity_and_trims_spaces():
     incident = make_incident()
 
