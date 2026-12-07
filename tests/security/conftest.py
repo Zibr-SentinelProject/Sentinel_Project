@@ -56,11 +56,11 @@ class RecordingDatabase:
         self.calls = []
         self.user_id = uuid4()
         self.incident_id = uuid4()
-        self.user_row = {"id": self.user_id, "name": "Ana", "email": "ana@example.com",
+        self.user_row = {"id": self.user_id, "name": "User1", "email": "user1@example.com",
                          "password": PASSWORD_HASH, "role": "EMPLOYEE"}
         self.incident_row = {"id": self.incident_id, "user_id": self.user_id, "analyst_id": None,
                              "title": "t", "description": "d", "severity_id": 1, "state_id": 1,
-                             "open_date": datetime(2026, 12, 1), "close_date": None, "user_name": "Ana",
+                             "open_date": datetime(2026, 12, 1), "close_date": None, "user_name": "User1",
                              "analyst_name": None, "source_url": None, "source_title": None}
 
     def cursor(self, *kind):

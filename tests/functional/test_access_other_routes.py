@@ -9,8 +9,8 @@ import pytest
 
 from app.models.user import Employee
 
-ANA = "ana@example.com"
-EVA = "eva@example.com"
+USER1 = "user1@example.com"
+USER2 = "user2@example.com"
 
 NEW_ACCOUNT = {"name": "Luis", "email": "luis@example.com", "password": "secret123"}
 
@@ -18,7 +18,7 @@ NEW_ACCOUNT = {"name": "Luis", "email": "luis@example.com", "password": "secret1
 @pytest.fixture
 def incident_of_ana(client, login, incidents):
     """An incident (with an attachment) created by Employee A, with nobody logged in afterwards."""
-    login(ANA)
+    login(USER1)
     client.post("/incidents/new", content_type="multipart/form-data",
                 data={"title": "Phishing", "description": "Correo sospechoso", "severity": "3",
                       "files": (BytesIO(b"%PDF-1.4 datos"), "informe.pdf")})
@@ -36,10 +36,10 @@ def incident_of_ana(client, login, incidents):
 ], ids=["attachment", "comments", "assign", "close"])
 def test_employee_b_gets_404_on_the_incident_routes_of_employee_a(
         client, login, users, incident_of_ana, method, path, data):
-    login(EVA)
-    eva = users.get_by_email(EVA)
+    login(USER2)
+    user2 = users.get_by_email(USER2)
     url = path.format(id=incident_of_ana.id, file_id=incident_of_ana.attachments[0].id)
-    data = {key: value.format(eva_id=eva.id) for key, value in data.items()} if data else None
+    data = {key: value.format(eva_id=user2.id) for key, value in data.items()} if data else None
 
     response = getattr(client, method)(url, data=data)
 
@@ -47,14 +47,14 @@ def test_employee_b_gets_404_on_the_incident_routes_of_employee_a(
 
 
 def test_the_denied_requests_of_employee_b_change_nothing(client, login, users, incident_of_ana):
-    login(EVA)
-    eva = users.get_by_email(EVA)
+    login(USER2)
+    user2 = users.get_by_email(USER2)
     client.post(f"/incidents/{incident_of_ana.id}/comments", data={"content": "Comentario intruso"})
-    client.post(f"/incidents/{incident_of_ana.id}/assign", data={"analyst_id": str(eva.id)})
+    client.post(f"/incidents/{incident_of_ana.id}/assign", data={"analyst_id": str(user2.id)})
     client.post(f"/incidents/{incident_of_ana.id}/close")
     client.post("/logout")
 
-    login(ANA)
+    login(USER1)
     detail = client.get(f"/incidents/{incident_of_ana.id}")
 
     assert "Comentario intruso" not in detail.text
@@ -65,19 +65,19 @@ def test_the_denied_requests_of_employee_b_change_nothing(client, login, users, 
 # Employee (no admin role)
 
 def test_employee_gets_403_on_the_users_list(client, login):
-    login(ANA)
+    login(USER1)
 
     assert client.get("/users").status_code == 403
 
 
 def test_employee_gets_403_changing_a_role(client, login, users):
-    login(ANA)
-    eva = users.get_by_email(EVA)
+    login(USER1)
+    user2 = users.get_by_email(USER2)
 
-    response = client.post(f"/users/{eva.id}/role", data={"role": "ADMIN"})
+    response = client.post(f"/users/{user2.id}/role", data={"role": "ADMIN"})
 
     assert response.status_code == 403
-    assert isinstance(users.get_by_email(EVA), Employee)
+    assert isinstance(users.get_by_email(USER2), Employee)
 
 
 # Tampering

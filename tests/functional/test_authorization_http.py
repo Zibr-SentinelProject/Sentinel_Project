@@ -8,8 +8,8 @@ from app.routes.common import requires_permission
 from app.services.authorization import MANAGE_USERS, VIEW_INCIDENT, require
 from app.utils.security import hash_password
 
-ANA = "ana@example.com"
-EVA = "eva@example.com"
+USER1 = "user1@example.com"
+USER2 = "user2@example.com"
 MARTA = "marta@example.com"
 
 
@@ -66,9 +66,9 @@ def test_an_admin_gets_in_and_receives_the_user(client, login, users):
 
 
 def test_an_incident_of_someone_else_gets_a_404_page(client, login, users):
-    eva = users.get_by_email(EVA)
-    add_routes(client, Incident(eva.id, "t", "d", 1))
-    login(ANA)
+    user2 = users.get_by_email(USER2)
+    add_routes(client, Incident(user2.id, "t", "d", 1))
+    login(USER1)
 
     response = client.get("/_test/incident", headers={"Referer": "https://evil.example/"})
 

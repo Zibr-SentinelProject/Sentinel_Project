@@ -4,7 +4,7 @@ import pytest
 LOGIN_BYPASS = ["admin'--", "' OR '1'='1", "admin' #"]
 SQL = "x'); DROP TABLE user; --"
 XSS = '"><script>alert(1)</script>'
-ANA = "ana@example.com"
+USER1 = "user1@example.com"
 
 
 # Login bypass and SQL injection (real repositories)
@@ -23,7 +23,7 @@ def test_a_login_bypass_in_the_email_does_not_log_in(sql_client, database, paylo
 
 @pytest.mark.parametrize("payload", LOGIN_BYPASS)
 def test_a_login_bypass_in_the_password_does_not_log_in(client, payload):
-    response = client.post("/login", data={"email": ANA, "password": payload})
+    response = client.post("/login", data={"email": USER1, "password": payload})
 
     assert response.status_code == 401
 
@@ -57,7 +57,7 @@ def create_incident(client, incidents, title="t", description="d", **extra):
 
 @pytest.mark.parametrize("page", ["/incidents", "/incidents/{id}", "/incidents/{id}/edit"])
 def test_the_title_and_description_are_shown_as_text(client, login, incidents, page):
-    login(ANA)
+    login(USER1)
     incident = create_incident(client, incidents, title=XSS, description=XSS)
 
     html = client.get(page.format(id=incident.id)).text
@@ -75,7 +75,7 @@ def test_a_user_name_with_html_is_shown_as_text(client, login, incidents):
 
 
 def test_the_search_text_is_not_reflected_as_html(client, login):
-    login(ANA)
+    login(USER1)
 
     html = client.get("/incidents", query_string={"q": XSS}).text
 
@@ -84,7 +84,7 @@ def test_the_search_text_is_not_reflected_as_html(client, login):
 
 def test_the_title_of_the_external_page_is_shown_as_text(client, login, incidents, monkeypatch):
     monkeypatch.setattr("app.services.incident_service.fetch_page_title", lambda url: XSS)
-    login(ANA)
+    login(USER1)
     incident = create_incident(client, incidents, source_url="http://example.com")
 
     html = client.get(f"/incidents/{incident.id}").text
@@ -93,7 +93,7 @@ def test_the_title_of_the_external_page_is_shown_as_text(client, login, incident
 
 
 def test_a_rejected_form_shows_what_was_typed_as_text(client, login):
-    login(ANA)
+    login(USER1)
 
     # The severity is not valid, so the form comes back with everything that was typed.
     html = client.post("/incidents/new", data={"title": XSS, "description": XSS, "severity": "9",
@@ -104,7 +104,7 @@ def test_a_rejected_form_shows_what_was_typed_as_text(client, login):
 
 
 def test_a_rejected_edit_shows_what_was_typed_as_text(client, login, incidents):
-    login(ANA)
+    login(USER1)
     incident = create_incident(client, incidents)
 
     html = client.post(f"/incidents/{incident.id}/edit",
@@ -115,7 +115,7 @@ def test_a_rejected_edit_shows_what_was_typed_as_text(client, login, incidents):
 
 
 def test_an_old_javascript_link_is_not_clickable(client, login, incidents):
-    login(ANA)
+    login(USER1)
     incident = create_incident(client, incidents)
     # As a row saved before links were validated.
     incident.source_url = "javascript:alert(1)"
@@ -126,7 +126,7 @@ def test_an_old_javascript_link_is_not_clickable(client, login, incidents):
 
 
 def test_an_assignment_with_a_payload_instead_of_an_id_changes_nothing(client, login, incidents):
-    login(ANA)
+    login(USER1)
     incident = create_incident(client, incidents)
     login("marta@example.com")
 

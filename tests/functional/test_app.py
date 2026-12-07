@@ -3,8 +3,8 @@ from io import BytesIO
 
 import pymysql
 
-ANA = "ana@example.com"
-EVA = "eva@example.com"
+USER1 = "user1@example.com"
+USER2 = "user2@example.com"
 MARTA = "marta@example.com"
 
 # Starts with the PDF signature, so it passes the check of the content.
@@ -19,7 +19,7 @@ def create_incident(client, incidents, title="Phishing", severity="3", **extra):
 
 
 def test_login_with_a_wrong_password_shows_an_error(client):
-    response = client.post("/login", data={"email": ANA, "password": "mal"})
+    response = client.post("/login", data={"email": USER1, "password": "mal"})
 
     assert response.status_code == 401
     assert "Invalid email or password" in response.text
@@ -31,7 +31,7 @@ def test_a_database_error_in_the_login_shows_a_generic_page_and_only_logs_the_de
         raise pymysql.err.OperationalError(1045, "Access denied for user 'sentinel'@'10.0.0.5' SELECT secret")
     monkeypatch.setattr(users, "get_by_email", broken)
 
-    response = client.post("/login", data={"email": ANA, "password": "whatever1"})
+    response = client.post("/login", data={"email": USER1, "password": "whatever1"})
 
     assert response.status_code == 500
     assert "Something went wrong" in response.text
@@ -50,7 +50,7 @@ def test_the_list_needs_a_login(client):
 
 
 def test_create_a_ticket_and_see_it_in_the_list_and_the_detail(client, login, incidents):
-    login(ANA)
+    login(USER1)
 
     incident = create_incident(client, incidents, source_url="http://ejemplo.com")
 
@@ -61,7 +61,7 @@ def test_create_a_ticket_and_see_it_in_the_list_and_the_detail(client, login, in
 
 
 def test_a_comment_appears_in_the_detail(client, login, incidents):
-    login(ANA)
+    login(USER1)
     incident = create_incident(client, incidents)
 
     client.post(f"/incidents/{incident.id}/comments", data={"content": "Gracias por avisar"})
@@ -70,7 +70,7 @@ def test_a_comment_appears_in_the_detail(client, login, incidents):
 
 
 def test_a_comment_with_html_is_shown_as_text_and_never_runs(client, login, incidents):
-    login(ANA)
+    login(USER1)
     incident = create_incident(client, incidents)
     payload = '<script>alert(1)</script><img src=x onerror=alert(2)>'
 
@@ -84,7 +84,7 @@ def test_a_comment_with_html_is_shown_as_text_and_never_runs(client, login, inci
 
 
 def test_a_comment_keeps_accents_and_emoji(client, login, incidents):
-    login(ANA)
+    login(USER1)
     incident = create_incident(client, incidents)
 
     client.post(f"/incidents/{incident.id}/comments", data={"content": "Revisión urgente ñandú 🚨"})
@@ -93,7 +93,7 @@ def test_a_comment_keeps_accents_and_emoji(client, login, incidents):
 
 
 def test_search_filters_the_list_by_title(client, login, incidents):
-    login(ANA)
+    login(USER1)
     create_incident(client, incidents, title="Phishing")
     create_incident(client, incidents, title="Ransomware")
 
@@ -104,7 +104,7 @@ def test_search_filters_the_list_by_title(client, login, incidents):
 
 
 def test_an_invalid_filter_shows_an_empty_list_without_an_error(client, login, incidents):
-    login(ANA)
+    login(USER1)
     create_incident(client, incidents, title="Phishing")
 
     for url in ("/incidents?severity=abc", "/incidents?severity=99", "/incidents?state=7",
@@ -115,7 +115,7 @@ def test_an_invalid_filter_shows_an_empty_list_without_an_error(client, login, i
 
 
 def test_an_unknown_sort_does_not_break_the_page(client, login, incidents):
-    login(ANA)
+    login(USER1)
     create_incident(client, incidents, title="Phishing")
 
     response = client.get("/incidents?sort=password;DROP&dir=sideways")
@@ -125,7 +125,7 @@ def test_an_unknown_sort_does_not_break_the_page(client, login, incidents):
 
 
 def test_the_filters_can_be_combined_in_the_url(client, login, incidents):
-    login(ANA)
+    login(USER1)
     create_incident(client, incidents, title="Phishing leve", severity="1")
     create_incident(client, incidents, title="Phishing grave", severity="4")
 
@@ -136,7 +136,7 @@ def test_the_filters_can_be_combined_in_the_url(client, login, incidents):
 
 
 def test_the_severity_filter_is_remembered_in_a_cookie(client, login, incidents):
-    login(ANA)
+    login(USER1)
     create_incident(client, incidents, title="Leve", severity="1")
     create_incident(client, incidents, title="Critico", severity="4")
 
@@ -148,11 +148,11 @@ def test_the_severity_filter_is_remembered_in_a_cookie(client, login, incidents)
 
 
 def test_an_employee_cannot_open_the_ticket_of_someone_else(client, login, incidents):
-    login(ANA)
+    login(USER1)
     incident = create_incident(client, incidents)
     client.post("/logout")
 
-    login(EVA)
+    login(USER2)
     response = client.get(f"/incidents/{incident.id}", headers={"Referer": "https://evil.example/"})
 
     # Same 404 page as an incident that does not exist, and never a redirect.
@@ -162,7 +162,7 @@ def test_an_employee_cannot_open_the_ticket_of_someone_else(client, login, incid
 
 
 def test_an_analyst_assigns_and_closes_a_ticket(client, login, users, incidents):
-    login(ANA)
+    login(USER1)
     incident = create_incident(client, incidents)
     client.post("/logout")
 
@@ -178,10 +178,10 @@ def test_an_analyst_assigns_and_closes_a_ticket(client, login, users, incidents)
 def test_a_missing_incident_and_a_forbidden_one_look_exactly_the_same(client, login, incidents):
     from uuid import uuid4
 
-    login(ANA)
+    login(USER1)
     incident = create_incident(client, incidents)
     client.post("/logout")
-    login(EVA)
+    login(USER2)
 
     forbidden = client.get(f"/incidents/{incident.id}")
     missing = client.get(f"/incidents/{uuid4()}")
@@ -190,19 +190,19 @@ def test_a_missing_incident_and_a_forbidden_one_look_exactly_the_same(client, lo
 
 
 def test_an_incident_cannot_be_assigned_to_an_employee_sent_by_the_browser(client, login, users, incidents):
-    login(ANA)
+    login(USER1)
     incident = create_incident(client, incidents)
     client.post("/logout")
     login(MARTA)
-    eva = users.get_by_email(EVA)
+    user2 = users.get_by_email(USER2)
 
-    client.post(f"/incidents/{incident.id}/assign", data={"analyst_id": str(eva.id)})
+    client.post(f"/incidents/{incident.id}/assign", data={"analyst_id": str(user2.id)})
 
     assert incident.analyst_id is None
 
 
 def test_assign_with_a_missing_or_invalid_analyst_id_is_not_a_500(client, login, incidents):
-    login(ANA)
+    login(USER1)
     incident = create_incident(client, incidents)
     client.post("/logout")
     login(MARTA)
@@ -215,7 +215,7 @@ def test_assign_with_a_missing_or_invalid_analyst_id_is_not_a_500(client, login,
 
 
 def test_only_the_buttons_the_user_can_use_are_shown(client, login, incidents, users):
-    login(ANA)
+    login(USER1)
     incident = create_incident(client, incidents)
     assert "Assign analyst" not in client.get(f"/incidents/{incident.id}").text
     client.post("/logout")
@@ -227,7 +227,7 @@ def test_only_the_buttons_the_user_can_use_are_shown(client, login, incidents, u
 
 
 def test_the_creator_edits_the_title_description_and_severity(client, login, incidents):
-    login(ANA)
+    login(USER1)
     incident = create_incident(client, incidents, title="Viejo", severity="1")
 
     page = client.get(f"/incidents/{incident.id}/edit").text
@@ -242,7 +242,7 @@ def test_the_creator_edits_the_title_description_and_severity(client, login, inc
 
 
 def test_the_edit_form_escapes_what_comes_from_the_database(client, login, incidents):
-    login(ANA)
+    login(USER1)
     incident = create_incident(client, incidents, title='"><script>alert(1)</script>')
 
     page = client.get(f"/incidents/{incident.id}/edit").text
@@ -251,10 +251,10 @@ def test_the_edit_form_escapes_what_comes_from_the_database(client, login, incid
 
 
 def test_someone_else_cannot_see_or_send_the_edit_form(client, login, incidents):
-    login(ANA)
+    login(USER1)
     incident = create_incident(client, incidents, title="Mio")
     client.post("/logout")
-    login(EVA)
+    login(USER2)
 
     get_response = client.get(f"/incidents/{incident.id}/edit")
     post_response = client.post(f"/incidents/{incident.id}/edit",
@@ -272,7 +272,7 @@ def test_the_edit_needs_a_login(client, incidents):
 
 
 def test_an_invalid_edit_shows_an_error_and_changes_nothing(client, login, incidents):
-    login(ANA)
+    login(USER1)
     incident = create_incident(client, incidents, title="Viejo", severity="2")
 
     for data in ({"title": "", "description": "d", "severity": "1"},
@@ -287,7 +287,7 @@ def test_an_invalid_edit_shows_an_error_and_changes_nothing(client, login, incid
 
 
 def test_a_rejected_edit_keeps_what_the_user_wrote(client, login, incidents):
-    login(ANA)
+    login(USER1)
     incident = create_incident(client, incidents, title="Viejo", severity="2")
 
     response = client.post(f"/incidents/{incident.id}/edit",
@@ -299,7 +299,7 @@ def test_a_rejected_edit_keeps_what_the_user_wrote(client, login, incidents):
 
 
 def test_a_closed_incident_cannot_be_edited(client, login, users, incidents):
-    login(ANA)
+    login(USER1)
     incident = create_incident(client, incidents, title="Viejo")
     incident.assign(users.get_by_email(MARTA).id)
     incident.close()
@@ -312,7 +312,7 @@ def test_a_closed_incident_cannot_be_edited(client, login, users, incidents):
 
 
 def test_the_edit_button_is_only_for_who_can_edit(client, login, users, incidents):
-    login(ANA)
+    login(USER1)
     incident = create_incident(client, incidents)
     owner_page = client.get(f"/incidents/{incident.id}").text
     client.post("/logout")
@@ -327,7 +327,7 @@ def test_the_edit_button_is_only_for_who_can_edit(client, login, users, incident
 
 
 def test_creating_with_an_invalid_severity_shows_an_error_and_creates_nothing(client, login, incidents):
-    login(ANA)
+    login(USER1)
 
     for severity in ("abc", "", "9"):
         response = client.post("/incidents/new", content_type="multipart/form-data",
@@ -344,7 +344,7 @@ def test_creating_with_an_invalid_severity_shows_an_error_and_creates_nothing(cl
 
 
 def test_several_files_are_uploaded_listed_and_downloaded_one_by_one(client, login, incidents):
-    login(ANA)
+    login(USER1)
     incident = create_incident(client, incidents, files=[(BytesIO(PDF), "informe.pdf"),
                                                          (BytesIO(b"linea 1"), "../../app.log")])
 
@@ -360,7 +360,7 @@ def test_several_files_are_uploaded_listed_and_downloaded_one_by_one(client, log
 
 
 def test_a_bad_file_shows_which_one_failed_and_creates_nothing(client, login, incidents):
-    login(ANA)
+    login(USER1)
 
     response = client.post("/incidents/new", content_type="multipart/form-data", follow_redirects=True,
                            data={"title": "t", "description": "d", "severity": "1",
@@ -372,7 +372,7 @@ def test_a_bad_file_shows_which_one_failed_and_creates_nothing(client, login, in
 
 
 def test_a_rejected_incident_keeps_what_the_user_wrote(client, login, incidents):
-    login(ANA)
+    login(USER1)
 
     response = client.post("/incidents/new", content_type="multipart/form-data",
                            data={"title": "Mi titulo", "description": "Mi descripcion", "severity": "4",
@@ -387,7 +387,7 @@ def test_a_rejected_incident_keeps_what_the_user_wrote(client, login, incidents)
 
 
 def test_an_empty_file_field_creates_the_incident_without_files(client, login, incidents):
-    login(ANA)
+    login(USER1)
 
     incident = create_incident(client, incidents, files=(BytesIO(b""), ""))
 
@@ -395,7 +395,7 @@ def test_an_empty_file_field_creates_the_incident_without_files(client, login, i
 
 
 def test_a_request_bigger_than_the_total_limit_is_cut(client, login, incidents):
-    login(ANA)
+    login(USER1)
     too_much = b"a" * (26 * 1024 * 1024 + 1)
 
     response = client.post("/incidents/new", content_type="multipart/form-data", follow_redirects=True,
@@ -407,13 +407,13 @@ def test_a_request_bigger_than_the_total_limit_is_cut(client, login, incidents):
 
 
 def test_a_file_id_that_does_not_exist_is_a_404(client, login):
-    login(ANA)
+    login(USER1)
 
     assert client.get("/attachments/00000000-0000-0000-0000-000000000000").status_code == 404
 
 
 def test_the_detail_lists_name_size_type_uploader_date_and_link(client, login, incidents):
-    login(ANA)
+    login(USER1)
     incident = create_incident(client, incidents, files=(BytesIO(PDF), "informe.pdf"))
     attachment = incident.attachments[0]
 
@@ -421,12 +421,12 @@ def test_the_detail_lists_name_size_type_uploader_date_and_link(client, login, i
     section = page[page.index("<h2>Attachments</h2>"):page.index("<h2>Comments")]
 
     for expected in (f'href="/attachments/{attachment.id}"', "informe.pdf", f"{len(PDF)} B", "application/pdf",
-                     "<dd>Ana</dd>", str(attachment.uploaded_at)):
+                     "<dd>User1</dd>", str(attachment.uploaded_at)):
         assert expected in section
 
 
 def test_a_file_name_with_html_is_shown_as_text(client, login, incidents):
-    login(ANA)
+    login(USER1)
     incident = create_incident(client, incidents, files=(BytesIO(PDF), "<img src=x onerror=alert(1)>.pdf"))
 
     page = client.get(f"/incidents/{incident.id}").text
@@ -438,7 +438,7 @@ def test_a_file_name_with_html_is_shown_as_text(client, login, incidents):
 def test_the_file_info_is_shown_escaped(client, login, incidents, monkeypatch):
     monkeypatch.setattr("app.services.incident_service.describe_file",
                         lambda attachment: "PDF <script>alert(1)</script>")
-    login(ANA)
+    login(USER1)
     incident = create_incident(client, incidents, files=(BytesIO(PDF), "informe.pdf"))
 
     page = client.get(f"/incidents/{incident.id}").text
@@ -449,7 +449,7 @@ def test_the_file_info_is_shown_escaped(client, login, incidents, monkeypatch):
 
 def test_the_upload_works_when_the_file_program_is_not_installed(client, login, incidents, monkeypatch):
     monkeypatch.setattr("app.utils.file_info.FILE_PROGRAM", "program-that-does-not-exist")
-    login(ANA)
+    login(USER1)
 
     incident = create_incident(client, incidents, files=(BytesIO(PDF), "informe.pdf"))
 

@@ -2,14 +2,14 @@
 import pytest
 
 ROOT = "root@example.com"
-ANA = "ana@example.com"
+USER1 = "user1@example.com"
 
 
 def send_invalid_form(client, users, referer):
     """An admin sends a form that fails validation (a role that does not exist), with the given Referer header."""
-    ana = users.get_by_email(ANA)
+    user1 = users.get_by_email(USER1)
     headers = {"Referer": referer} if referer is not None else {}
-    return client.post(f"/users/{ana.id}/role", data={"role": "SUPERUSER"}, headers=headers)
+    return client.post(f"/users/{user1.id}/role", data={"role": "SUPERUSER"}, headers=headers)
 
 
 def test_it_goes_back_to_the_page_of_this_same_app(client, login, users):

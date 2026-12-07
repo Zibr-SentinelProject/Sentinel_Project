@@ -30,26 +30,26 @@ def service(repo):
 
 
 def test_authenticate_returns_the_user_when_email_and_password_match(service, repo):
-    user = Employee("Ana", "ana@example.com", PASSWORD_HASH)
+    user = Employee("User1", "user1@example.com", PASSWORD_HASH)
     repo.get_by_email.return_value = user
 
-    assert service.authenticate("ana@example.com", PASSWORD) is user
+    assert service.authenticate("user1@example.com", PASSWORD) is user
 
 
 def test_authenticate_returns_none_with_a_wrong_password(service, repo):
-    repo.get_by_email.return_value = Employee("Ana", "ana@example.com", PASSWORD_HASH)
+    repo.get_by_email.return_value = Employee("User1", "user1@example.com", PASSWORD_HASH)
 
-    assert service.authenticate("ana@example.com", "otra") is None
+    assert service.authenticate("user1@example.com", "otra") is None
 
 
 def test_register_always_creates_an_employee(service):
-    user = service.register("Ana", "ana@example.com", PASSWORD)
+    user = service.register("User1", "user1@example.com", PASSWORD)
 
     assert isinstance(user, Employee)
 
 
 def test_only_an_admin_can_create_users(service):
-    employee = Employee("Ana", "ana@example.com", PASSWORD_HASH)
+    employee = Employee("User1", "user1@example.com", PASSWORD_HASH)
     analyst = Analyst("Marta", "marta@example.com", PASSWORD_HASH)
     admin = Admin("Root", "root@example.com", PASSWORD_HASH)
 
@@ -71,7 +71,7 @@ def test_create_user_rejects_a_role_that_does_not_exist(service):
 def test_only_an_admin_can_list_users(service, repo):
     repo.get_all.return_value = []
 
-    for person in (Employee("Ana", "a@example.com", "x"), Analyst("Marta", "m@example.com", "x")):
+    for person in (Employee("User1", "a@example.com", "x"), Analyst("Marta", "m@example.com", "x")):
         with pytest.raises(AccessDeniedError):
             service.list_users(person)
 
@@ -106,11 +106,11 @@ def test_change_role_of_a_missing_user_raises_lookup_error(service, repo):
 
 def test_an_admin_changes_the_role_of_an_existing_user(service, repo):
     admin = Admin("Root", "root@example.com", PASSWORD_HASH)
-    repo.get_by_id.return_value = Employee("Ana", "ana@example.com", PASSWORD_HASH)
+    repo.get_by_id.return_value = Employee("User1", "user1@example.com", PASSWORD_HASH)
 
-    service.change_role(admin, "ana-id", "ANALYST")
+    service.change_role(admin, "user1-id", "ANALYST")
 
-    repo.update_role.assert_called_once_with("ana-id", "ANALYST")
+    repo.update_role.assert_called_once_with("user1-id", "ANALYST")
 
 
 def test_an_admin_cannot_change_their_own_role(service, repo):
@@ -125,7 +125,7 @@ def test_an_admin_cannot_change_their_own_role(service, repo):
 def test_only_users_that_handle_incidents_can_receive_an_assignment(service, repo):
     analyst = Analyst("Marta", "marta@example.com", PASSWORD_HASH)
     repo.get_all.return_value = [
-        Employee("Ana", "ana@example.com", PASSWORD_HASH),
+        Employee("User1", "user1@example.com", PASSWORD_HASH),
         analyst,
         Admin("Root", "root@example.com", PASSWORD_HASH),
     ]

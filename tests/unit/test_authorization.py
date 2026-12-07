@@ -48,8 +48,8 @@ MATRIX = {
 @pytest.fixture
 def people():
     return {
-        "creator": Employee("Ana", "ana@example.com", "x"),
-        "other": Employee("Eva", "eva@example.com", "x"),
+        "creator": Employee("User1", "user1@example.com", "x"),
+        "other": Employee("User2", "user2@example.com", "x"),
         "analyst": Analyst("Marta", "marta@example.com", "x"),
         "other_analyst": Analyst("Luis", "luis@example.com", "x"),
         "admin": Admin("Root", "root@example.com", "x"),

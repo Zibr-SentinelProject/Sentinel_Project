@@ -5,7 +5,7 @@ import pytest
 
 from app.models.attachment import Attachment
 
-ANA = "ana@example.com"
+USER1 = "user1@example.com"
 SECRET = b"TOP-SECRET-CONTENT"
 
 
@@ -25,7 +25,7 @@ def write_secret_outside_the_folder():
 @pytest.mark.parametrize("filename", ["../secret.txt", "../../etc/passwd", "..\\..\\windows.txt", "/etc/hosts.txt"])
 def test_a_path_in_the_upload_name_writes_only_inside_the_folder(client, login, incidents, filename):
     secret = write_secret_outside_the_folder()
-    login(ANA)
+    login(USER1)
     attachment = upload(client, incidents, filename if filename.endswith(".txt") else filename + ".txt")
 
     assert [path.name for path in Attachment.folder().iterdir()] == [str(attachment.id)]
@@ -42,7 +42,7 @@ def test_a_path_in_the_upload_name_writes_only_inside_the_folder(client, login, 
 ])
 def test_a_path_in_the_download_address_reads_nothing(client, login, address):
     write_secret_outside_the_folder()
-    login(ANA)
+    login(USER1)
 
     response = client.get(address)
 
@@ -52,7 +52,7 @@ def test_a_path_in_the_download_address_reads_nothing(client, login, address):
 
 def test_a_tampered_stored_name_cannot_leave_the_folder(client, login, incidents):
     write_secret_outside_the_folder()
-    login(ANA)
+    login(USER1)
     attachment = upload(client, incidents)
     # As a row of the database changed by hand.
     attachment.stored_name = "../secret.txt"
@@ -64,7 +64,7 @@ def test_a_tampered_stored_name_cannot_leave_the_folder(client, login, incidents
 
 
 def test_a_download_without_login_goes_to_the_login(client, login, incidents):
-    login(ANA)
+    login(USER1)
     attachment = upload(client, incidents, content=SECRET)
     client.post("/logout")
 
@@ -76,7 +76,7 @@ def test_a_download_without_login_goes_to_the_login(client, login, incidents):
 
 
 def test_the_stored_file_is_not_served_as_a_static_file(client, login, incidents):
-    login(ANA)
+    login(USER1)
     attachment = upload(client, incidents, content=SECRET)
 
     response = client.get(f"/static/{attachment.stored_name}")

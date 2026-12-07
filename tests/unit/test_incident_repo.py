@@ -47,8 +47,8 @@ def make_row(incident_id, user_id, analyst_id=None, state_id=1):
         "state_name": "OPEN",
         "open_date": datetime(2026, 10, 1, 9, 0, 0),
         "close_date": None,
-        "user_name": "Ana",
-        "user_email": "ana@example.com",
+        "user_name": "User1",
+        "user_email": "user1@example.com",
         "analyst_name": None,
         "analyst_email": None,
     }
@@ -279,14 +279,14 @@ def test_get_by_id_reads_the_uploader_and_the_date_of_the_attachment(repo, curso
     attachment_row = {
         "id": str(uuid.uuid4()), "incident_id": str(incident_id), "filename": "a.txt",
         "filetype": "text/plain", "filesize": 3, "stored_name": "x", "uploader_id": str(uploader),
-        "uploaded_at": datetime(2026, 12, 2, 10, 0, 0), "uploader_name": "Ana", "file_info": "ASCII text",
+        "uploaded_at": datetime(2026, 12, 2, 10, 0, 0), "uploader_name": "User1", "file_info": "ASCII text",
     }
     cursor.fetchone.return_value = make_row(incident_id, uploader)
     cursor.fetchall.return_value = [attachment_row]
 
     attachment = repo.get_by_id(incident_id).attachments[0]
 
-    assert (attachment.uploader_id, attachment.uploader_name) == (uploader, "Ana")
+    assert (attachment.uploader_id, attachment.uploader_name) == (uploader, "User1")
     assert attachment.uploaded_at == datetime(2026, 12, 2, 10, 0, 0)
     assert attachment.file_info == "ASCII text"
 

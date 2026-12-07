@@ -42,7 +42,7 @@ def test_changing_the_folder_changes_the_path_of_every_attachment(monkeypatch):
 
 @pytest.mark.parametrize("sent, shown", [
     ("../../etc/passwd", "passwd"),
-    ("C:\\Users\\ana\\foto.png", "foto.png"),
+    ("C:\\Users\\user1\\foto.png", "foto.png"),
     ("/var/www/x.txt", "x.txt"),
     ("  informe.pdf  ", "informe.pdf"),
 ], ids=["parent_folders", "windows_path", "absolute_path", "spaces"])

@@ -23,7 +23,7 @@ def test_a_hostile_name_runs_nothing_and_is_not_read_as_an_option(
         client, login, incidents, tmp_path, monkeypatch, filename):
     # If a command ran, "pwned" would appear here.
     monkeypatch.chdir(tmp_path)
-    login("ana@example.com")
+    login("user1@example.com")
 
     client.post("/incidents/new", content_type="multipart/form-data",
                 data={"title": "t", "description": "d", "severity": "1", "files": (BytesIO(b"hola\n"), filename)})

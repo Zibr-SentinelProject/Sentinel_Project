@@ -16,8 +16,8 @@ from app.utils.security import hash_password, is_web_url, verify_password
 
 
 @pytest.fixture
-def ana():
-    return Employee("Ana", "ana@example.com", "x")
+def user1():
+    return Employee("User1", "user1@example.com", "x")
 
 
 @pytest.mark.parametrize("password", [None, "", "a" * 73], ids=["missing", "empty", "too_long"])
@@ -51,8 +51,8 @@ def test_the_server_never_reads_a_file_url(tmp_path):
     assert fetch_page_title(page.as_uri()) == DEFAULT_TITLE
 
 
-def test_an_old_unsafe_link_is_not_offered_as_a_link(ana):
-    incident = Incident(ana.id, "t", "d", 1, source_url="javascript:alert(1)")
+def test_an_old_unsafe_link_is_not_offered_as_a_link(user1):
+    incident = Incident(user1.id, "t", "d", 1, source_url="javascript:alert(1)")
 
     assert incident.source_link is None
 
@@ -67,20 +67,20 @@ def test_an_old_unsafe_link_is_not_offered_as_a_link(ana):
     ("t", "d", "http://a/" + "x" * 500),
 ], ids=["blank_title", "no_title", "long_title", "blank_description", "long_description", "unsafe_link",
         "long_link"])
-def test_a_new_incident_with_invalid_text_is_not_saved(ana, title, description, url):
+def test_a_new_incident_with_invalid_text_is_not_saved(user1, title, description, url):
     repo = MagicMock()
 
     with pytest.raises(ValueError):
-        IncidentService(repo, MagicMock()).create_incident(ana, title, description, "1", url)
+        IncidentService(repo, MagicMock()).create_incident(user1, title, description, "1", url)
 
     repo.create.assert_not_called()
 
 
-def test_a_too_long_comment_is_not_saved(ana):
+def test_a_too_long_comment_is_not_saved(user1):
     repo = MagicMock()
 
     with pytest.raises(ValueError):
-        CommentService(repo, MagicMock()).add_comment(ana, ana.id, "x" * 10001)
+        CommentService(repo, MagicMock()).add_comment(user1, user1.id, "x" * 10001)
 
     repo.create.assert_not_called()
 
@@ -88,7 +88,7 @@ def test_a_too_long_comment_is_not_saved(ana):
 @pytest.mark.parametrize("name, email", [
     ("  ", "a@example.com"),
     ("n" * 101, "a@example.com"),
-    ("Ana", "a" * 250 + "@example.com"),
+    ("User1", "a" * 250 + "@example.com"),
 ], ids=["blank_name", "long_name", "long_email"])
 def test_a_registration_that_does_not_fit_is_not_saved(name, email):
     repo = MagicMock()

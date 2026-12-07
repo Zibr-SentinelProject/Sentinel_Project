@@ -112,8 +112,8 @@ class FakeCommentRepo:
 @pytest.fixture
 def users():
     repo = FakeUserRepo()
-    for user in (Employee("Ana", "ana@example.com", PASSWORD_HASH),
-                 Employee("Eva", "eva@example.com", PASSWORD_HASH),
+    for user in (Employee("User1", "user1@example.com", PASSWORD_HASH),
+                 Employee("User2", "user2@example.com", PASSWORD_HASH),
                  Analyst("Marta", "marta@example.com", PASSWORD_HASH),
                  Admin("Root", "root@example.com", PASSWORD_HASH)):
         repo.create(user)
