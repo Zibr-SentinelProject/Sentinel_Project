@@ -118,7 +118,9 @@
             {% endif %}
 
             {% if can_edit %}
-            <p><a class="btn btn-block" href="/incidents/{{ incident.id }}/edit">Edit incident</a></p>
+            <div class="detail-action">
+              <a class="btn btn-block" href="/incidents/{{ incident.id }}/edit">Edit incident</a>
+            </div>
             {% endif %}
 
             {% if can_close and not incident.is_closed() %}

@@ -148,10 +148,11 @@ def test_require_answers_403_when_there_is_no_object_only_the_role(people):
 
 
 # who -> can edit, for an incident that is "free" (no analyst), "taken" (assigned to "analyst") or closed.
+# Only the creator edits the ticket; the assigned analyst manages it (assign, close) but does not rewrite it.
 EDIT_MATRIX = {
     ("creator", "free"): True,
     ("creator", "taken"): True,
-    ("analyst", "taken"): True,
+    ("analyst", "taken"): False,        # the assigned analyst: manages the ticket, does not edit it
     ("analyst", "free"): False,         # not assigned to it yet
     ("other_analyst", "taken"): False,  # an analyst who is not the assigned one
     ("other", "free"): False,
@@ -161,7 +162,7 @@ EDIT_MATRIX = {
 
 
 @pytest.mark.parametrize("who, kind", EDIT_MATRIX)
-def test_edit_is_only_for_the_creator_and_the_assigned_analyst(people, incidents, who, kind):
+def test_edit_is_only_for_the_creator(people, incidents, who, kind):
     assert authorize(people[who], EDIT_INCIDENT, incidents[kind]) is EDIT_MATRIX[(who, kind)]
 
 

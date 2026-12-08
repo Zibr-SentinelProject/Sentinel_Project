@@ -311,7 +311,7 @@ def test_a_closed_incident_cannot_be_edited(client, login, users, incidents):
     assert incident.title == "Viejo"
 
 
-def test_the_edit_button_is_only_for_who_can_edit(client, login, users, incidents):
+def test_the_edit_button_is_only_for_the_creator(client, login, users, incidents):
     login(USER1)
     incident = create_incident(client, incidents)
     owner_page = client.get(f"/incidents/{incident.id}").text
@@ -323,7 +323,8 @@ def test_the_edit_button_is_only_for_who_can_edit(client, login, users, incident
 
     assert f"/incidents/{incident.id}/edit" in owner_page
     assert f"/incidents/{incident.id}/edit" not in free_analyst_page
-    assert f"/incidents/{incident.id}/edit" in assigned_page
+    # Even assigned to it, the analyst manages the ticket but does not edit it: only the creator does.
+    assert f"/incidents/{incident.id}/edit" not in assigned_page
 
 
 def test_creating_with_an_invalid_severity_shows_an_error_and_creates_nothing(client, login, incidents):

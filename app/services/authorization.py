@@ -68,8 +68,8 @@ def authorize(user, action: str, incident=None) -> bool:
         # Nobody can edit a closed incident: it stays as a record.
         if incident.is_closed():
             return False
-        # Otherwise, the creator and the assigned analyst can.
-        return is_creator or is_assigned
+        # Only the creator can edit the ticket; the analyst manages it but does not rewrite it.
+        return is_creator
 
     # Unknown action: deny. Keep this as the last line.
     return False

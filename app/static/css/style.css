@@ -232,6 +232,7 @@ h3 {
 
 .btn-block {
   width: 100%;
+  text-align: center;
 }
 
 :focus-visible {
@@ -715,7 +716,8 @@ h3 {
   padding-top: 0;
 }
 
-.detail-side form {
+.detail-side form,
+.detail-side .detail-action {
   margin-bottom: 1rem;
 }
 
