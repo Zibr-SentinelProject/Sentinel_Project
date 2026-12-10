@@ -50,8 +50,11 @@ def authorize(user, action: str, incident=None) -> bool:
     # Being the assigned analyst only counts while the user is still an analyst.
     is_assigned = bool(user.handle_incidents() and incident.analyst_id == user.id)
 
-    if action in (VIEW_INCIDENT, DOWNLOAD_ATTACHMENT):
+    if action == VIEW_INCIDENT:
         return bool(user.view_all_incidents()) or is_creator
+    if action == DOWNLOAD_ATTACHMENT:
+        # The files are only for the creator and the assigned analyst, not for every analyst or admin.
+        return is_creator or is_assigned
     if action == COMMENT_INCIDENT:
         # A closed incident stays as a record: no new comments.
         if incident.is_closed():

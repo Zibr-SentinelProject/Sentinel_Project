@@ -36,12 +36,12 @@ MATRIX = {
     ("creator", "taken"):         (True,  True,  True,  False, False),
     ("other", "free"):            (False, False, False, False, False),
     ("other", "taken"):           (False, False, False, False, False),
-    ("analyst", "free"):          (True,  True,  False, True,  False),
+    ("analyst", "free"):          (True,  False, False, True,  False),
     ("analyst", "taken"):         (True,  True,  True,  True,  True),
-    ("other_analyst", "free"):    (True,  True,  False, True,  False),
-    ("other_analyst", "taken"):   (True,  True,  False, False, False),
-    ("admin", "free"):            (True,  True,  False, False, False),
-    ("admin", "taken"):           (True,  True,  False, False, False),
+    ("other_analyst", "free"):    (True,  False, False, True,  False),
+    ("other_analyst", "taken"):   (True,  False, False, False, False),
+    ("admin", "free"):            (True,  False, False, False, False),
+    ("admin", "taken"):           (True,  False, False, False, False),
 }
 
 
