@@ -36,8 +36,7 @@ class CommentService:
         incident = self.incident_service.get_incident(user, incident_id, COMMENT_INCIDENT)
         if len(content or "") > MAX_COMMENT_LENGTH:
             raise ValueError(f"The comment must be at most {MAX_COMMENT_LENGTH} characters")
-        if content.count(" ") == len(content):
-            raise ValueError(f"The comment must have text")
+
         comment = Comment(content, user.id, incident.id)
         created_comment = self.comment_repo.create(comment)
         return created_comment
