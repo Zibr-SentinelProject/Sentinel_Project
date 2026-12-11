@@ -4,6 +4,7 @@ Sentinel is a small Flask app to report and follow security incidents. Employees
 
 - **Phase 1:** the first version of the app (incidents, comments, attachments).
 - **Phase 2:** attack surface, authentication and access control (see [Phase 2: security](#phase-2-security)).
+- **Phase 3a:** advanced search, real-world forms, file uploads and command injection in file info (see [Phase 3a: search, forms and output](#phase-3a-search-forms-and-output)).
 
 ## Models
 
@@ -65,6 +66,11 @@ Browser -> routes -> services -> repositories -> database (MariaDB)
 | `tests/unit/` | Tests for models, repositories, services and the authorization rules. |
 | `tests/functional/` | Tests of the whole app through the Flask test client: login and sessions, access to other users' incidents and routes (`test_access_other_routes.py`), roles over HTTP, user management and error redirects. |
 | `tests/security/` | Tests of the Phase 3 attacks (R1 to R4): SQL injection, login bypass, XSS, path traversal, download authorization and hostile file names. |
+| `docs/phase3/Report-Phase3a.md` | Phase 3a report: requirements, risk register, deviations and test evidence. |
+| `docs/phase3/test-catalogue.md` | One row per automated pytest function in `tests/security/` (TEST-01 to TEST-43), cited from the risk register. |
+| `docs/phase3/attack-catalogue.md` | The 110 manual and scripted attack attempts (ATTACK-001 to ATTACK-110) behind the risk register. |
+| `docs/phase3/manual_attacks/` | Manual test notes by requirement (R1.md to R4.md), cited as M-TEST-nn. |
+| `docs/phase3/negative_attacks/` | Negative controls (`neg_generic.py`): each defense removed on a throwaway copy, confirmed to fail, then restored. |
 | `docs/Sentinel-Project-Report.md` | Phase 1 security and design report. |
 | `docs/phase2/Sentinel-Phase2-Report.md` | Phase 2 report: attack surface, authentication and access control. Its images are in `docs/phase2/media/`. |
 | `docs/phase2/Phase2-Sentinel.pdf` | The same Phase 2 report as a PDF. |
@@ -145,7 +151,7 @@ One mechanism decides everything, in `app/services/authorization.py`:
   Every value goes to the database as a `%s` parameter. `sort` and `dir` are the only pieces that become SQL text, and they come from a fixed list (`SORT_COLUMNS` in `incident_repo.py`); anything else falls back to the default.
 - **Wrong filters show an empty list, not an error.** A severity, state or date that is not valid shows "No incidents to show". If the database query fails, a generic message is shown and the detail is only written in the log.
 - **Form limits**, checked on the server: title (required, 200 characters), description (required, 10000), comment (10000), name (required, 100), email (255) and source link (500, only `http://` or `https://`).
-- **Edit an incident** (`/incidents/<id>/edit`): title, description and severity. Only the creator and the assigned analyst can, checked on the server; nobody can edit or comment on a closed incident.
+- **Edit an incident** (`/incidents/<id>/edit`): title, description and severity. Only the creator can, checked on the server; nobody can edit or comment on a closed incident.
 - **Comments are escaped** (the `|safe` filter was removed), so HTML in a comment is shown as text.
 - **utf8mb4** in the tables (`init.sql`), the server (`docker-compose.yml`) and the connection, so accents and emoji work. `init.sql` only runs on an empty database: an older one is converted by `migrate_attachments.py` (see below).
 - **Database errors** in any page (login, register, comments...) show a generic page; the SQL error is only in the log.
