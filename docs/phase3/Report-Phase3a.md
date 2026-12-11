@@ -32,15 +32,15 @@
 
 ## 1.1. Findings Addressed
 
-Phase 2 left an open question: whether the application trusted data from the browser that it should not. This phase addresses that question across four areas: search and filtering (R1), forms (R2), file attachments (R3) and file type inspection (R4). SQL injection is the main concern, but the review also covers related risks such as XSS, path traversal, command execution and unauthorised access to other users' data. Section 3 contains the risk register, explaining each issue, how it was demonstrated, the mitigation and how it was tested. The inherited assumption that Phase 2's owner filter could be bypassed through SQL injection is also tested against both the old and current code in section 4.3.
+The Phase 2 review raised a concern about how the application handled data received from the browser. This phase examines four areas: search and filtering (R1), forms (R2), file attachments (R3) and file type inspection (R4). The main focus is SQL injection, but other risks are also reviewed, including XSS, path traversal, command execution and unauthorised access to other users' data. Section 3 contains the risk register, describing each issue, how it was demonstrated, the fix applied and how it was tested. Section 4.3 also tests whether Phase 2's owner filter could be bypassed through SQL injection, using both the old and current code.
 
 ## 1.2. Phase 1 Shortcuts in Scope
 
-Phase 1 identified 27 deliberate shortcuts made to deliver a working application quickly. Seven are directly related to this phase: comments rendered as raw HTML, missing form validation, search filtering in Python instead of SQL, unrestricted URL fetching, unsanitised incident titles and links, uploads without type or size checks, and files saved and served directly from disk. Section 3.5 explains the risks they introduced and the fixes applied. The remaining twenty shortcuts are outside this phase's scope and remain unchanged.
+Phase 1 identified 27 deliberate shortcuts made to deliver a working application quickly. Eight are directly related to this phase: comments rendered as raw HTML, missing form validation, search filtering in Python instead of SQL, unrestricted URL fetching, unsanitised incident titles and links, uploads without type or size checks, files saved and served directly from disk, and a default analyst account with a known password. Section 3.5 explains the risks they introduced and the fixes applied. The remaining twenty shortcuts are outside this phase's scope and remain unchanged.
 
 ## 1.3. Summary of Results
 
-All 21 risks in the register were tested using two methods: 110 attack attempts against a live application with a temporary MariaDB database, and negative tests that removed each defence in a disposable copy of the code to verify that the tests failed. The defences were then restored and the tests had to pass again. Neither method found a breach. However, eight additional findings remain open because they fall outside R1–R4, including SSRF, CSRF, missing login rate limiting and security headers, and session cookies remaining valid after logout. These are documented rather than omitted. Finally, the implementation deviated from the Phase 3a checklist in nineteen deliberate ways, documented in section 3.7. These were design decisions, not unresolved defects.
+All 21 risks in the register were tested using two methods: 110 attack attempts against a live application with a temporary MariaDB database, and negative tests that removed each defence in a disposable copy of the code to verify that the tests failed. The defences were then restored and the tests had to pass again. Neither method found a breach. However, eight additional findings remain open because they fall outside R1–R4, including SSRF, CSRF, missing login rate limiting and security headers, and session cookies remaining valid after logout. These are documented rather than omitted. Finally, the implementation deviated from the Phase 3a checklist in twenty deliberate ways, documented in section 3.7. These were design decisions, not unresolved defects.
 
 # 2. Design Decisions by Feature
 
@@ -125,7 +125,7 @@ Login, registration, incident creation and editing, comments, assignment and pas
 3. ***Login:*** The email is passed as a parameter, and the password is checked in the code against its hash. verify\_password returns False (triggering the normal "wrong password" message) for passwords longer than 72 bytes, a missing current password, and an old plain-text row. This prevents bcrypt error messages or 500 errors from being exposed.
 4. ***Output:*** Output encoding is the main control against XSS. Jinja autoescape is enabled, and safe has been removed from comments. The "Open link" button only appears for HTTP and HTTPS links, including links saved before the fix.
 5. ***Validation:*** Length and required checks run on the server (the maxlength in the forms is only a convenience).
-6. ***Edit authorization:*** Checked in the service on every request: only the creator and the assigned analyst may edit (authorization.py, edit permission); other users, an unassigned analyst and an admin get 404\. A closed incident cannot be edited. A denial returns 404 so that the response does not confirm that the incident exists.
+6. ***Edit authorization:*** Checked in the service on every request: only the creator may edit (authorization.py, edit permission); other users, an unassigned analyst and an admin get 404\. A closed incident cannot be edited. A denial returns 404 so that the response does not confirm that the incident exists.
 7. ***Errors:*** Database errors give a generic page and the detail goes to the log; our own validation messages (ValueError) are still shown to the user.
 
 ### 2.2.5. Decisions and alternatives rejected
@@ -153,6 +153,16 @@ The original name is only metadata for display; the stored name is the attachmen
 
 ### 2.3.3. Data flow and trust boundaries
 
+Three types of untrusted input are involved:
+
+* File name and content: Both are received by `routes/incidents.py:create_incident` through the upload form.
+* File validation: Before saving the file, `validate_attachment` (`utils/security.py`) checks that its content matches the allowed signature for its extension.
+* File name handling: `Attachment.clean_filename` removes any path from the file name. The name is stored only as display metadata.
+* File storage: The browser cannot choose where the file is saved. `save_file` generates a UUID (`stored_name`) and stores the file inside the fixed attachments folder.
+* Download: `routes/attachments.py:download_attachment` receives the attachment ID, looks up the file name and its owning incident in the database, and checks the user's permission before accessing the file through `send_from_directory`.
+
+This means the attachment ID is never used as a file path, and users cannot download another user's attachments.
+
 ### 2.3.4. Why it was vulnerable
 
 Shortcut \#8: no validation, any type and size accepted, and the MIME type came from the client.
@@ -170,7 +180,7 @@ Shortcut \#9: files saved on the local disk and sent with send\_file, with no sc
 
 **How is the content checked?** We validate content with our own closed list of file signatures (magic bytes) for the allowed types (PDF, PNG, JPEG, pcap, pcapng), and require valid UTF-8 for .txt and .log. We first used the python-magic library but it gave errors with packet captures (pcap), so we replaced it and removed the dependency. A closed list we wrote has a clear benefit: we can state and test exactly what is accepted. It also means we maintain the signatures ourselves, and like any first-bytes check it cannot see what follows the header.
 
-**How are the files served?** We use both. Types outside the allowlist, and files whose content does not match, are rejected. For the accepted types we always serve a download, because rejection alone cannot prove that an accepted file will never be rendered as a page: a .txt or .log can contain any UTF-8 text, including HTML. Download-only with a fixed type and nosniff removes the rendering risk without refusing legitimate evidence (logs and captures cannot be proven free of HTML). Each header was removed alone and together in the negative controls NC-7, 7a, 7b and 7c, and in every case three tests failed.
+**How are the files served?** We use both. Types outside the allowlist, and files whose content does not match, are rejected. For the accepted types we always serve a download, because rejection alone cannot prove that an accepted file will never be rendered as a page: a .txt or .log can contain any UTF-8 text, including HTML. Download-only with a fixed type and nosniff removes the rendering risk without refusing legitimate evidence (logs and captures cannot be proven free of HTML). Each header was removed alone and together in the negative control NC-7, and three tests failed.
 
 ### 2.3.7. What this does not cover
 
@@ -205,17 +215,17 @@ The server runs: *file \--brief \-- \<path\>* without a shell, passing each argu
 
 **\*Note on IDs:**
 
-In this section, **RISK-nn** refers to a row of this register; **R1-R4** to the Phase 3a requirements; **\#n** to a shortcut of the Phase 1 list; **ATTACK-nnn** to an attack in docs/phase3a/raw/3-attacks.csv; **M-TEST-nn** to a manual test on the deployed (docs/security/R1.md to R4.md); **TEST-nn** to an automated test (table 3.7); **N-CONTROL-n** to a negative control (the defence was removed, the tests failed, the defence was restored); **DESV-nn** to a deviation from the checklist (table 3.8)
+In this section, **RISK-nn** refers to a row of this register; **R1-R4** to the Phase 3a requirements; **\#n** to a shortcut of the Phase 1 list; **ATTACK-nnn** to an attack in docs/phase3/attack-catalogue.md; **M-TEST-nn** to a manual test on the deployed (docs/phase3/manual\_attacks/R1.md to R4.md); **TEST-nn** to an automated test in docs/phase3/test\_catalogue.md; **N-CONTROL-n** to a negative control (the defence was removed, the tests failed, the defence was restored); **DESV-nn** to a deviation from the checklist (table 3.7)
 
 ## 3.1. R1: Search and data access
 
 | Risk | Feature and code location | Why it was a problem | How proved | Mitigation and why it works | How verified |
 | :---- | :---- | :---- | :---- | :---- | :---- |
 | RISK-01 SQL injection in the search text | R1 search: list\_incidents, incident\_repo.py:search(l. 140\) | The new SQL search put qinto a LIKE (the old Python search had no SQL injection) | attack\_r1\_search.py, q= payloads (ATTACK-002 to 005); M-TEST-01 to 03 | %sparameters: the driver sends the value apart from the query, so it is always data | TEST-01; NC-1 |
-| RISK-02 SQL injection via filters and cookie | \_parse\_choice, \_parse\_date, cookie in list\_incidents | More entry points to the same sink; the cookie was trusted (\#21) and int()crashed (\#4) | attack\_r1\_search.py, severity=/state=/date\_from=/date\_to=payloads (ATTACK-006 to 021); M-TEST-04 | Server allowlist before the query; invalid value gives an empty list; values as %s | TEST-02; NC-1. No negative control of the validation layer |
+| RISK-02 SQL injection via filters and cookie | \_parse\_choice, \_parse\_date, cookie in list\_incidents | More entry points to the same sink; the cookie was trusted (\#21) and int()crashed (\#4) | attack\_r1\_search.py, severity=/state=/date\_from=/date\_to=payloads (ATTACK-006 to 021); M-TEST-04 | Server allowlist before the query; invalid value gives an empty list; values as %s | TEST-02, TEST-04; NC-1. No negative control of the validation layer |
 | RISK-03 SQL injection via sortand dir | incident\_repo.py: SORT\_COLUMNS, SORT\_DIRECTIONS | Column names cannot be parameters, so they were built as text | attack\_r1\_search.py, sort=/dir=payloads (ATTACK-022 to 029), plus the analyst default-order check (ATTACK-031); M-TEST-05 | Fixed map from key to column; default date DESC; no user text reaches the SQL | TEST-03; NC-2 |
-| RISK-04 LIKE wildcards act as a pattern | escape\_like | A search for 100% matched every row (correctness and cost) | attack\_r1\_search.py, wildcard literal checks (ATTACK-032, 033); M-TEST-08 | \!, %, \_escaped with ESCAPE '\!' (a backslash is special in MariaDB) | TEST-04. No negative control |
-| RISK-05 Owner filter and injection | list\_incidents, search(i.user\_id \= %s joined by AND) | The Phase 2 checklist assumed an injection could drop the filter; not reproduced | Every row of attack\_r1\_search.py is run as user2, who owns nothing (ATTACK-001 to 033); re-verified on Phase 2 and current code in 4.3. Phase 2 text: \*\*\* | Owner comes from the session and is joined with AND in the same query | TEST-05 |
+| RISK-04 LIKE wildcards act as a pattern | escape\_like | A search for 100% matched every row (correctness and cost) | attack\_r1\_search.py, wildcard literal checks (ATTACK-032, 033); M-TEST-08 | \!, %, \_escaped with ESCAPE '\!' (a backslash is special in MariaDB) | No automated test covers this; verified only by M-TEST-08. No negative control |
+| RISK-05 Owner filter and injection | list\_incidents, search(i.user\_id \= %s joined by AND) | The Phase 2 checklist assumed an injection could drop the filter; not reproduced | Every row of attack\_r1\_search.py is run as user2, who owns nothing (ATTACK-001 to 033); re-verified on Phase 2 and current code in 4.3. | Owner comes from the session and is joined with AND in the same query | TEST-06, TEST-07 |
 
 ##
 
@@ -223,32 +233,32 @@ In this section, **RISK-nn** refers to a row of this register; **R1-R4** to the 
 
 | Risk | Feature and code location | Why it was a problem | How proved | Mitigation and why it works | How verified |
 | ----- | ----- | ----- | ----- | ----- | ----- |
-| RISK-06 Login bypass by SQL injection | UserService.authenticate, utils/security.py:verify\_password(l. 44\) | Authentication must not depend on query text | attack\_r2\_forms.py, login-bypass payloads (ATTACK-034 to 039); M-TEST-10 (the browser blocked the exact strings) | Parameterized lookup by email; password compared in code with the hash | TEST-06; NC-3 |
-| RISK-07 SQL injection in the other forms | user\_repo, incident\_repo, comment\_repo; 37 sinks in 1-sinks.md | The class must be closed everywhere, not only in search (\#4) | attack\_r2\_forms.py, SQL-as-text round trip (ATTACK-040); M-TEST-11 | %s in every repository; severity and analyst id validated first | TEST-07, TEST-08; NC-1, NC-3 |
-| RISK-08 Real-world text broken (accents, emoji) | UTF-8 in database, connection and pages; migrate\_attachments.py | On a latin1database an emoji gave HTTP 500 | attack\_r2\_forms.py, quotes/accents/emoji round trip (ATTACK-046); M-TEST-09 | Parameters (no escaping) and utf8mb4end to end | TEST-09 |
-| RISK-09 Cross-site scripting | incident.html (\#3) and every page that shows user text | Comments rendered as raw HTML; stored XSS confirmed in Phase 2 and in M-TEST-12 | attack\_r2\_forms.py, XSS checks across list/detail/edit/search/date (ATTACK-041 to 045); M-TEST-12 | Autoescape; safe removed (output encoding is the control) | TEST-10, TEST-11; headless Chromium. NC-4 |
-| RISK-10 Unsafe links and file://read | link\_service, is\_web\_url, Incident.source\_link (\#6, \#7) | A javascript:link was clickable; the server could read local files | Covered by attack\_generic.py's SSRF check (ATTACK-105, OPEN). Before: \*\*\* | Only httpand httpswith a host are accepted and visited | TEST-12. Not mitigated: requests to internal addresses (SSRF, still OPEN) and redirects |
-| RISK-11 Broken access control on edit | authorization.py, edit route | The server must decide, not the interface | attack\_r2\_forms.py, edit-authorization checks (ATTACK-047 to 050); M-TEST-13 | Permission checked in the service on every request; 404 on denial (DESV-05) | TEST-13. No negative control |
-| RISK-12 Database error disclosure (A10) | register\_error\_handlers, search | Raw error text and a server path reached the user (\#15, \#16) | attack\_generic.py, forced-DB-error checks (ATTACK-102 to 104); M-TEST-06 | Detail goes to the log; the user gets a fixed message | TEST-14. Database server stopped: not tested |
+| RISK-06 Login bypass by SQL injection | UserService.authenticate, utils/security.py:verify\_password(l. 44\) | Authentication must not depend on query text | attack\_r2\_forms.py, login-bypass payloads (ATTACK-034 to 039); M-TEST-10 (the browser blocked the exact strings) | Parameterized lookup by email; password compared in code with the hash | TEST-10, TEST-11; NC-3 |
+| RISK-07 SQL injection in the other forms | user\_repo, incident\_repo, comment\_repo; 37 sinks in 1-sinks.md | The class must be closed everywhere, not only in search (\#4) | attack\_r2\_forms.py, SQL-as-text round trip (ATTACK-040); M-TEST-11 | %s in every repository; severity and analyst id validated first | TEST-12, TEST-13; NC-1, NC-3 |
+| RISK-08 Real-world text broken (accents, emoji) | UTF-8 in database, connection and pages; migrate\_attachments.py | On a latin1database an emoji gave HTTP 500 | attack\_r2\_forms.py, quotes/accents/emoji round trip (ATTACK-046); M-TEST-09 | Parameters (no escaping) and utf8mb4end to end | TEST-25 |
+| RISK-09 Cross-site scripting | incident.html (\#3) and every page that shows user text | Comments rendered as raw HTML; stored XSS confirmed in Phase 2 and in M-TEST-12 | attack\_r2\_forms.py, XSS checks across list/detail/edit/search/date (ATTACK-041 to 045); M-TEST-12 | Autoescape; safe removed (output encoding is the control) | TEST-14, TEST-15, TEST-16, TEST-18, TEST-19, TEST-20; headless Chromium. NC-4 |
+| RISK-10 Unsafe links and file://read | link\_service, is\_web\_url, Incident.source\_link (\#6, \#7) | A javascript:link was clickable; the server could read local files | Covered by attack\_generic.py's SSRF check (ATTACK-105, OPEN). Before: the server fetched any URL with no allowlist, scheme check or internal-address block, and the fetched title was stored unsanitised together with the raw link (shortcuts #6, #7) | Only httpand httpswith a host are accepted and visited | TEST-17, TEST-24. Not mitigated: requests to internal addresses (SSRF, still OPEN) and redirects |
+| RISK-11 Broken access control on edit | authorization.py, edit route | The server must decide, not the interface | attack\_r2\_forms.py, edit-authorization checks (ATTACK-047 to 050); M-TEST-13 | Permission checked in the service on every request; 404 on denial (DESV-05) | TEST-39. No negative control |
+| RISK-12 Database error disclosure (A10) | register\_error\_handlers, search | Raw error text and a server path reached the user (\#15, \#16) | attack\_generic.py, forced-DB-error checks (ATTACK-102 to 104); M-TEST-06 | Detail goes to the log; the user gets a fixed message | TEST-23. Database server stopped: not tested |
 
 ## 3.3. R3: Attachments
 
 | Risk | Feature and code location | Why it was a problem | How proved | Mitigation and why it works | How verified |
 | ----- | ----- | ----- | ----- | ----- | ----- |
-| RISK-13 Disguised file upload | \_check\_file, validate\_attachment(\#8) | Any type was accepted and the type came from the client | attack\_r3\_attachments.py, disguised-file checks (ATTACK-051 to 059); M-TEST-14, 15 | Extension allowlist and our own closed list of first-byte signatures (python-magic failed on pcap: commits 4181cb6, 65ed91d) | TEST-15; NC-5 |
-| RISK-14 Accepted files with active content | validate\_attachment(first bytes or UTF-8 only) | HTML in a .txt, or \<script\>after a PNG signature, passes | attack\_r3\_attachments.py, page.txt/polyglot.png(ATTACK-083, 085, both OPEN) | Not blocked on purpose; made harmless by download-only serving (RISK-18). Decision in 2.3: \*\*\* | TEST-16; DESV-12 |
-| RISK-15 Oversized or too many files | MAX\_CONTENT\_LENGTH, 5 MB per file, 5 files (DESV-02) | A large upload fills memory or disk | attack\_r3\_attachments.py, size/count boundary checks (ATTACK-060 to 065); M-TEST-16 (failed on the VM at exactly 5 MiB) | Limits in the service and in the framework for the whole request | TEST-17. VM difference: \*\*\*. Verified only on the Flask development server |
-| RISK-16 Path traversal in the upload name | Attachment.save\_file, clean\_filename (\#9) | A client name in a path can write outside the folder | attack\_r3\_attachments.py, hostile upload names (ATTACK-066); M-TEST-17, 18 | UUID name without extension, in a folder outside static/; the original name is only metadata | TEST-18; NC-6. Backslashes removed from names (DESV-14): \*\*\* |
-| RISK-17 Path traversal and access on download | download\_attachment(\#9) | A request path could pick the file; anyone with the id could download | attack\_r3\_attachments.py, download-path manipulations and access-by-role checks (ATTACK-067 to 081); M-TEST-19, 20 | Lookup by id; permission on the incident; path built from the stored UUID | TEST-19; NC-G1 |
-| RISK-18 Browser renders uploaded content | Headers in routes/attachments.py(\#9) | HTML or SVG served inline would run script on our origin | attack\_r3\_attachments.py, download headers and the two OPEN active-content cases (ATTACK-082 to 085). M-TEST-21 touched the same question on the deployed VM, an earlier, different instance | Every file is a download with a fixed type and nosniff; keeps legitimate logs and captures | TEST-16, TEST-20; NC-7. M-TEST-21 is not re-run on the current build |
-| RISK-21 Old attachments kept unsafely | migrate\_attachments.py(P23) | Old files never had their names or types checked | Before: \*\*\* | Each old file is re-checked; failures are kept and listed; accounts are not migrated (DESV-04) | TEST-23. Not run on a copy of a real old database |
+| RISK-13 Disguised file upload | \_check\_file, validate\_attachment(\#8) | Any type was accepted and the type came from the client | attack\_r3\_attachments.py, disguised-file checks (ATTACK-051 to 059); M-TEST-14, 15 | Extension allowlist and our own closed list of first-byte signatures (python-magic failed on pcap: commits 4181cb6, 65ed91d) | TEST-31; NC-5 |
+| RISK-14 Accepted files with active content | validate\_attachment(first bytes or UTF-8 only) | HTML in a .txt, or \<script\>after a PNG signature, passes | attack\_r3\_attachments.py, page.txt/polyglot.png(ATTACK-083, 085, both OPEN) | Not blocked on purpose; made harmless by download-only serving (RISK-18). Decision in 2.3: accepted but never rendered, always served as a forced download, because rejection alone cannot prove a .txt/.log is free of HTML (2.3.6) | TEST-32; DESV-12 |
+| RISK-15 Oversized or too many files | MAX\_CONTENT\_LENGTH, 5 MB per file, 5 files (DESV-02) | A large upload fills memory or disk | attack\_r3\_attachments.py, size/count boundary checks (ATTACK-060 to 065); M-TEST-16, run on an earlier build) | Limits in the service and in the framework for the whole request | TEST-33, TEST-34; the automated test (attack\_r3\_attachments.py) confirms a file of exactly 5 MB is accepted |
+| RISK-16 Path traversal in the upload name | Attachment.save\_file, clean\_filename (\#9) | A client name in a path can write outside the folder | attack\_r3\_attachments.py, hostile upload names (ATTACK-066); M-TEST-17, 18 | UUID name without extension, in a folder outside static/; the original name is only metadata | TEST-26; NC-6. Backslashes removed from names (DESV-14) |
+| RISK-17 Path traversal and access on download | download\_attachment(\#9) | A request path could pick the file; anyone with the id could download | attack\_r3\_attachments.py, download-path manipulations and access-by-role checks (ATTACK-067 to 081); M-TEST-19, 20 | Lookup by id; permission on the incident; path built from the stored UUID | TEST-27, TEST-28, TEST-29, TEST-30; NC-G1 |
+| RISK-18 Browser renders uploaded content | Headers in routes/attachments.py(\#9) | HTML or SVG served inline would run script on our origin | attack\_r3\_attachments.py, download headers and the two OPEN active-content cases (ATTACK-082 to 085). M-TEST-21 touched the same question on an earlier build | Every file is a download with a fixed type and nosniff; keeps legitimate logs and captures | TEST-32; NC-7 |
+| RISK-19 Old attachments kept unsafely | migrate\_attachments.py(P23) | Old files never had their names or types checked | Before: the file was saved under its id but kept the extension taken from the uploaded name, and its type and size were never checked (shortcuts #8, #9) | Each old file is re-checked; failures are kept and listed; accounts are not migrated (DESV-04) | No automated test covers migrate\_attachments.py. Not run on a copy of a real old database |
 
 ## 3.4. R4: File information
 
 | Risk | Feature and code location | Why it was a problem | How proved | Mitigation and why it works | How verified |
 | ----- | ----- | ----- | ----- | ----- | ----- |
-| RISK-19 Command and option injection | file \--brief \-- \<path\>(function and line: \*\*\*) | A shell reads ;, &&, \|, \$() and backticks in a name | attack\_r4\_file\_info.py, hostile file names (ATTACK-086 to 092); M-TEST-24, 25 | No shell, argument list, \--, and only the internal path (never the original name) | TEST-21; NC-8 |
-| RISK-20 File-info output shown as HTML | file\_info in the detail page | The tool copies text from the file, which the attacker controls | attack\_r4\_file\_info.py, the JFIF comment with \<script\> (ATTACK-093) | Output escaped by the template | TEST-22. No negative control |
+| RISK-20 Command and option injection | file \--brief \-- \<path\>(app/utils/file\_info.py:36, function describe\_file) | A shell reads ;, &&, \|, \$() and backticks in a name | attack\_r4\_file\_info.py, hostile file names (ATTACK-086 to 092); M-TEST-24, 25 | No shell, argument list, \--, and only the internal path (never the original name) | TEST-37; NC-8 |
+| RISK-21 File-info output shown as HTML | file\_info in the detail page | The tool copies text from the file, which the attacker controls | attack\_r4\_file\_info.py, the JFIF comment with \<script\> (ATTACK-093) | Output escaped by the template | TEST-38. No negative control |
 
 ## 3.5. Phase 1 shortcuts covered
 
@@ -277,13 +287,13 @@ Shortcuts of other classes (1, 2, 11-27) are outside this phase.
 | Access control: edit, list, download, assignment (RISK-05, 11, 17\) | Yes | attack\_r2\_forms.py (ATTACK-047 to 050), attack\_r3\_attachments.py(ATTACK-076 to 081), attack\_generic.py (ATTACK-094 to 099); NC-G1, NC-G2 | Every row of attack\_r1\_search.py is itself a live owner-filter check (user2 is the attacker throughout); the Phase 2 vs. current-code comparison in 4.3 confirms no bypass |
 | Error disclosure (RISK-12) | Yes: tables renamed in the throwaway container | attack\_generic.py (ATTACK-102 to 104); M-TEST-06 | Database server stopped; some repositories still print errors |
 | File type and content (RISK-13, 14\) | Yes | attack\_r3\_attachments.py(ATTACK-051 to 065, 082 to 085); M-TEST-14, 15; NC-5 | The two OPEN cases (page.txt, polyglot.png) are accepted on purpose and only made harmless by download-only serving; no antivirus |
-| Size and number (RISK-15) | Yes | attack\_r3\_attachments.py(ATTACK-060 to 065); M-TEST-16 | Only the Flask development server; production web server; VM difference |
-| Path traversal, upload and download (RISK-16, 17\) | Yes | attack\_r3\_attachments.py(ATTACK-066 to 081); M-TEST-17 to 20; NC-6, NC-G1 | Folder permissions in production |
-| Browser rendering (RISK-18) | Yes: all three headers removed together | attack\_r3\_attachments.py(ATTACK-082 to 085); M-TEST-21; NC-7 | Production web server |
-| Command injection (RISK-19) | Yes: real file program | attack\_r4\_file\_info.py (ATTACK-086 to 092); M-TEST-24, 25; NC-8 | A flaw inside file itself; version in the production image |
+| Size and number (RISK-15) | Yes | attack\_r3\_attachments.py(ATTACK-060 to 065); M-TEST-16 | — |
+| Path traversal, upload and download (RISK-16, 17\) | Yes | attack\_r3\_attachments.py(ATTACK-066 to 081); M-TEST-17 to 20; NC-6, NC-G1 | — |
+| Browser rendering (RISK-18) | Yes: all three headers removed together | attack\_r3\_attachments.py(ATTACK-082 to 085); M-TEST-21; NC-7 | — |
+| Command injection (RISK-20) | Yes: real file program | attack\_r4\_file\_info.py (ATTACK-086 to 092); M-TEST-24, 25; NC-8 | A flaw inside file itself |
 | Negative controls | Yes: throwaway copy of the repository, restored, source checked byte-identical | NC-1 to NC-8, NC-G1, NC-G2 — all OK, no WEAK TEST | No control removes the edit-authorization check or the file-info output escaping |
 | Observed but outside R1–R4 | Observed, not mitigated | attack\_generic.py, six OPEN findings: SSRF, CSRF, no login rate limit, missing security headers, session valid after logout, /register reveals whether an email exists | Race conditions and dependency audit not run. Not controls: listed as open |
-| Manual tests on the deployed VM | Yes, 2-3 December | docs/security/R1.md to R4.md | Re-run on the current build: not done |
+| Manual tests on the deployed instance | Yes, 2-3 December | docs/phase3/manual\_attacks/R1.md to R4.md | Re-run on the current build: not done |
 
 ## 3.7. Deviations cited
 
@@ -311,6 +321,8 @@ Shortcuts of other classes (1, 2, 11-27) are outside this phase.
 | DESV-20 | Only the owner can edit the incident |
 
 # 4. Test Evidence
+
+The 43 automated pytest functions in tests/security/ that defend R1–R4 are indexed, one row per function with a short description, in docs/phase3/test-catalogue.md (TEST-01 to TEST-43). It is cited from the "How verified" column of the risk register (section 3).
 
 ## 4.1. Attack Catalogue
 
@@ -374,12 +386,12 @@ Attempts made by hand before the automated tests existed. The files are in docs/
 | ----- | ----- | ----- |
 | E01 | SQL injection in the title of the new-incident form with a payload that tries to give a user the ADMIN role | The text was stored as a title; the role did not change |
 | E02 | Upload name ../test.txt | The application renamed the file and uploaded it; no traversal |
-| E03 | Upload a fake login page as an attachment, before the download-only serving mitigation (RISK-18, DESV-12) existed | The browser opened the attachment in a new tab without leaving the site (the domain stayed visible), so it looked legitimate.  This is why every download now carries Content-Disposition: attachment, a fixed Content-Type and nosniff (RISK-18); on the current code this no longer works (N-CONTROL-7) |
+| E03 | Upload a fake login page as an attachment, before the download-only serving mitigation (RISK-18, DESV-12) existed | The browser opened the attachment in a new tab without leaving the site (the domain stayed visible), so it looked legitimate.  This is why every download now carries Content-Disposition: attachment, a fixed Content-Type and nosniff (RISK-18); on the current code this no longer works (NC-7) |
 | E05 | search\_vulnerable, a user-search method we wrote on purpose (never reachable from the application, never part of a delivered feature) to have a confirmed, working example of an unparameterized query, tested with the same kind of payload as E01–E04 | The payload returned information from other tables, as an unparameterized query would. |
 
 ## 4.5. Manual Tests after changes
 
-Black-box tests run by hand through the browser on the deployed instance (http\://172.20.202.41) on 2-3 December 2026, with synthetic accounts and files only. That instance differs from the current code (for example, its file form accepted one file and its edit route was unavailable on 2 December), so these results are not repeated on the current build; the automated tests and the real-database run (4.1) cover the current code. The full procedures, URLs and evidence are in docs/security/R1.md to R4.md.
+Black-box tests run by hand through the browser on the deployed instance (http\://172.20.202.41) on 2-3 December 2026, with synthetic accounts and files only. That instance differs from the current code (for example, its file form accepted one file and its edit route was unavailable on 2 December), so these results are not repeated on the current build; the automated tests and the real-database run (4.1) cover the current code. The full procedures, URLs and evidence are in docs/phase3/manual\_attacks/R1.md to R4.md.
 
 | ID | Req | Test | Result | Status |
 | ----- | ----- | ----- | ----- | ----- |

@@ -2,7 +2,7 @@
 
 ### 5.1 File type checking: signatures instead of python-magic - PHASE 3
 
-R3 requires checking file content against its declared type. We initially used python-magic, but it failed on .pcap and .pcapng files, which R3 must accept. We therefore chose to maintain a closed list of file signatures instead (commits 4181cb6, 65ed91d). This makes accepted types explicit and testable, without external dependencies. However, signatures must be maintained, and header checks cannot detect content beyond the first bytes (DESV-12).
+R3 requires checking file content against its declared type. We initially used python-magic, but it failed on .pcap and .pcapng files, which R3 must accept. We therefore chose to maintain a closed list of file signatures instead. This makes accepted types explicit and testable, without external dependencies. However, signatures must be maintained, and header checks cannot detect content beyond the first bytes (DESV-12).
 
 ### 5.2 Active content in files: reject or force downloads - PHASE 3
 
