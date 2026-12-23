@@ -1,7 +1,8 @@
-from flask import Blueprint, redirect, render_template, request, session
+from flask import Blueprint, make_response, redirect, render_template, request, session
 
 from app.routes.common import current_user
 from app.services.factory import get_user_service
+from app.utils.rate_limit import limiter
 
 auth_bp = Blueprint("auth", __name__)
 
@@ -20,8 +21,18 @@ def login():
         A redirect to the incidents if it works, or the login page with an error
         (400 if something is missing, 401 if the data is wrong).
     """
-    email = request.form.get("email")
+    email = request.form.get("email", "").strip().lower()
     password = request.form.get("password")
+    ip = request.remote_addr or "unknown"
+    retry_ip = limiter.check(f"login-ip:{ip}", 20, 900)
+    retry_account = limiter.check(f"login-account:{ip}:{email[:254]}", 5, 900)
+    retry_after = max(retry_ip, retry_account)
+    if retry_after:
+        response = make_response(render_template(
+            "login.html", error=f"Too many login attempts. Try again in about {retry_after} seconds."
+        ), 429)
+        response.headers["Retry-After"] = str(retry_after)
+        return response
     if not email or not password:
         return render_template("login.html", error="Email and password are required"), 400
 
@@ -51,6 +62,14 @@ def register():
     Returns:
         A redirect to the incidents if it works, or the register page with an error (400).
     """
+    retry_after = limiter.check(f"register:{request.remote_addr or 'unknown'}", 5, 3600)
+    if retry_after:
+        response = make_response(render_template(
+            "register.html", error=f"Too many registration attempts. Try again in about {retry_after} seconds."
+        ), 429)
+        response.headers["Retry-After"] = str(retry_after)
+        return response
+
     name = request.form.get("name")
     email = request.form.get("email")
     password = request.form.get("password")

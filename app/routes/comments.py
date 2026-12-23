@@ -1,7 +1,8 @@
-from flask import Blueprint, redirect, request
+from flask import Blueprint, make_response, redirect, render_template, request
 
 from app.routes.common import current_user
 from app.services.factory import get_comment_service
+from app.utils.rate_limit import limiter
 
 comments_bp = Blueprint("comments", __name__)
 
@@ -19,6 +20,15 @@ def add_comment(incident_id):
     user = current_user()
     if user is None:
         return redirect("/login")
+
+    retry_after = limiter.check(f"comment-user:{user.id}", 10, 60)
+    if retry_after:
+        response = make_response(render_template(
+            "error.html", title="Posting temporarily limited",
+            message=f"You have posted several comments recently. Try again in about {retry_after} seconds.",
+        ), 429)
+        response.headers["Retry-After"] = str(retry_after)
+        return response
 
     content = request.form.get("content")
     get_comment_service().add_comment(user, incident_id, content)

@@ -39,6 +39,8 @@ def list_incidents():
     state = request.args.get("state", "")
     service = get_incident_service()
 
+    # A shareable view is a safe client-side projection of the incidents already
+    # authorized by this route. Unknown fragment values are ignored by JS.
     incidents = service.list_incidents(
         user,
         title=title,

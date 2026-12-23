@@ -9,6 +9,7 @@ from app import create_app
 from app.models.user import Admin, Analyst, Employee, ROLE_CLASSES
 from app.services import factory
 from app.utils.security import hash_password
+from app.utils.rate_limit import limiter
 
 # Valid password (8+ characters). It is hashed once here because bcrypt is slow on purpose
 # and doing it for every user of every test would make the tests take much longer.
@@ -104,6 +105,7 @@ def incidents(users):
 
 @pytest.fixture
 def client(monkeypatch, users, incidents):
+    limiter.clear()
     monkeypatch.setenv("SECRET_KEY", "test")
     comments = FakeCommentRepo(users)
     monkeypatch.setattr(factory, "get_db", lambda: None)

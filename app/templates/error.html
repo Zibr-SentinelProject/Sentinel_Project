@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 
-{% block title %}{{ status }}{% endblock %}
+{% block title %}{{ status or title or 'Error' }}{% endblock %}
 
 {% block content %}
 <main>
   <section class="section">
     <div class="container">
-      <h1>{{ status }}</h1>
+      <h1>{{ status or title or 'Error' }}</h1>
       <p>{{ message }}</p>
       <p><a class="btn" href="/incidents">Back to incidents</a></p>
     </div>

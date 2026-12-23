@@ -7,6 +7,22 @@
   <section class="section">
     <div class="container">
       <h1>Incidents</h1>
+      <div class="share-controls" aria-label="Shareable incident view">
+        <div class="view-tabs" role="group" aria-label="Incident state tab">
+          <button type="button" class="view-tab" data-tab="all">All</button>
+          <button type="button" class="view-tab" data-tab="open">Open</button>
+          <button type="button" class="view-tab" data-tab="pending">In progress</button>
+          <button type="button" class="view-tab" data-tab="closed">Closed</button>
+        </div>
+        <label for="quick-filter">Quick filter</label>
+        <select id="quick-filter">
+          <option value="all">All incidents</option>
+          <option value="unassigned">Unassigned</option>
+          <option value="critical">Critical severity</option>
+        </select>
+        <button class="btn" id="copy-view-link" type="button">Copy link</button>
+        <span id="copy-status" role="status" aria-live="polite"></span>
+      </div>
       <p>
         <a class="btn" href="/incidents/new">New incident</a>
         {% if can_manage_users %}<a class="btn" href="/users">Users</a>{% endif %}
@@ -38,7 +54,7 @@
         </thead>
         <tbody>
           {% for incident in incidents %}
-          <tr>
+          <tr data-state="{{ incident.state }}" data-severity="{{ incident.severity }}" data-assigned="{{ 'yes' if incident.analyst_name else 'no' }}">
             <td><a href="/incidents/{{ incident.id }}">{{ incident.title }}</a></td>
             <td><span class="badge badge-{{ incident.severity_key }}">{{ incident.severity_name }}</span></td>
             <td>{{ incident.state_name }}</td>
@@ -55,4 +71,5 @@
     </div>
   </section>
 </main>
+<script src="{{ url_for('static', filename='js/incidents-view.js') }}" defer></script>
 {% endblock %}
